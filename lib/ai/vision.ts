@@ -1,4 +1,5 @@
-import { geminiGenerate, jpegPart, GEMINI_VISION_MODEL } from '@/lib/ai/gemini';
+import { geminiGenerate, jpegPart } from '@/lib/ai/gemini';
+import { aiModels, thinkingOff } from '@/lib/ai/models';
 import { AiBadOutputError } from '@/lib/ai/errors';
 import { parseVision, VisionParseError, VISION_RESPONSE_SCHEMA, type VisionResult } from '@/lib/ai/visionSchema';
 import { NAMED_STYLES, GENERIC_TAGS, FABRICS } from '@/lib/domain/vocabulary';
@@ -15,13 +16,14 @@ Rules:
 Return JSON with keys: is_garment (boolean), image_quality (clear|blurry|too_dark), garment_type (string), category (top|bottom|dress|outerwear|accessory|other), parts (object of part name to short description), pattern (string), colors ([{name, hex}]), fabric_guess ({value, confidence 0-1, alternatives[]}), condition_notes (string), visible_techniques (string[]), tags (string[]), named_styles ([{style, confidence}]).`;
 
 export async function analyzeImage(jpeg: Uint8Array): Promise<VisionResult> {
+  const m = aiModels();
   const res = await geminiGenerate({
-    model: GEMINI_VISION_MODEL,
+    model: m.geminiVision,
     contents: [{ role: 'user', parts: [jpegPart(jpeg), { text: VISION_PROMPT }] }],
-    // No thinking: describing what is visible needs none, and it roughly halves latency (20 s -> ~10 s).
+    // No thinking where the model accepts it: describing what is visible needs none (20 s -> ~10 s).
     config: {
       responseMimeType: 'application/json', responseJsonSchema: VISION_RESPONSE_SCHEMA, temperature: 0.2,
-      thinkingConfig: { thinkingBudget: 0 },
+      ...thinkingOff(m),
     },
   });
   try {
@@ -37,7 +39,7 @@ const CARE_PROMPT = `Read the care label in this photo. Return JSON {"fabric": s
 
 export async function readCareLabel(jpeg: Uint8Array): Promise<{ fabric: string | null; text: string }> {
   const res = await geminiGenerate({
-    model: GEMINI_VISION_MODEL,
+    model: aiModels().geminiVision,
     contents: [{ role: 'user', parts: [jpegPart(jpeg), { text: CARE_PROMPT }] }],
     config: { responseMimeType: 'application/json', temperature: 0 },
   });

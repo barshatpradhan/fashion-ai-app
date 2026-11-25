@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { adminClient } from '@/lib/db/admin';
 import { getEnvFor } from '@/lib/env';
 import { analyzeImage } from '@/lib/ai/vision';
-import { GEMINI_VISION_MODEL } from '@/lib/ai/gemini';
+import { aiModels } from '@/lib/ai/models';
 import { withGuard } from '@/lib/ai/guard';
 import { AiRateLimitError, AiBadOutputError, AiTimeoutError } from '@/lib/ai/errors';
 import { matchEntries } from '@/lib/domain/matching';
@@ -189,7 +189,7 @@ export async function runAnalyze(userId: string, input: unknown, deps: AnalyzeDe
   const newScan = (): NewScan => ({
     userId, imagePath, cutoutPath, imageHash: hash, vision,
     fabricFinal: vision.fabric_guess.value, fabricSource: 'vision',
-    modelName: GEMINI_VISION_MODEL, modelVersion: GEMINI_VISION_MODEL,
+    modelName: aiModels().geminiVision, modelVersion: aiModels().profile,
   });
   const rejected = rejectReason(vision);
   if (rejected) {

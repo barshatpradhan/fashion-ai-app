@@ -26,6 +26,7 @@ Plain-language guide for the presenter. Work top to bottom. Commands are run in 
    - `IMAGE_PROVIDER=openai` (the Concept edits the scan photo with `gpt-image-1.5`, keeping the garment's colours and print; `gpt-image-2` draws from text only when no photo is left; Gemini image generation needs a paid quota and returns 429 on a free key)
    - `DEMO_KEY`: a long random secret (30+ random characters). Anyone with it can sign in as the demo user, so do not share it.
    - `CRON_SECRET` (optional): a long random string. If set, the keep-alive job requires it (Vercel sends it automatically); if left unset, the job needs no auth.
+   - `AI_PROFILE=prod` for the demo (the verified models). Use `AI_PROFILE=dev` while building: cheaper models (gemini-3.5-flash-lite, low-quality Concept images). Any single model can be overridden on its own line; see `.env.example` and `lib/ai/models.ts`.
    - `AI_TIMEOUT_MS=30000` and `RENDER_TIMEOUT_MS=50000` (leave as is; single AI calls were measured spiking near 20 s, and image generation needs the longer timeout)
    - `DEMO_USER_ID`: filled in the next step.
 7. **Create the demo account**: run `npm run seed:demo` (it only needs the Supabase variables; `DEMO_USER_ID` may still be blank). It prints a `DEMO_USER_ID`; copy it into `.env` (and later into Vercel). The demo user is created with the email `demo@revivo.local`, which `/demo` needs to sign you in. Optional: `npm run seed:demo -- --photos <folder>`.

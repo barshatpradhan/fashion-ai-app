@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { geminiGenerate, GEMINI_TEXT_MODEL } from '@/lib/ai/gemini';
+import { geminiGenerate } from '@/lib/ai/gemini';
+import { aiModels, thinkingOff } from '@/lib/ai/models';
 import { AiBadOutputError } from '@/lib/ai/errors';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { KbEntry, Garment, StyleProfile } from '@/lib/domain/types';
@@ -11,11 +12,12 @@ const guideSchema = z.object({
 });
 
 async function jsonCall(prompt: string): Promise<unknown> {
+  const m = aiModels();
   const res = await geminiGenerate({
-    model: GEMINI_TEXT_MODEL,
+    model: m.geminiText,
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     // No thinking: these calls adapt given entries; measured medians 2-5 s vs 10-15 s with it, same validity.
-    config: { responseMimeType: 'application/json', temperature: 0.4, thinkingConfig: { thinkingBudget: 0 } },
+    config: { responseMimeType: 'application/json', temperature: 0.4, ...thinkingOff(m) },
   });
   try {
     return JSON.parse(res.text ?? '');
