@@ -5,7 +5,7 @@
 
 Day before: sign in via `/demo?key=...`, upload each stage photo once in `/scan`, then run `npm run prescan`.
 (The browser resizes uploads, so only photos uploaded through the real app warm the right image hash.)
-- `npm run move:ai-images [-- --apply]` moves Concept images (AI-made) from the `garments` bucket to `ai-images`. Run once after `0011_ai_outputs.sql`; without `--apply` it only lists them.
+- `npm run move:ai-images [-- --apply]` moves Concept images (AI-made) from the `garments` bucket to `ai-images`. Run once after `0011_ai_outputs.sql` **and** the deploy of the version that reads `ai-images` (the older version reads Concepts from `garments`). Without `--apply` it only lists them. Files already copied into `ai-images` are finished by removing the leftover original.
 
 # AI scripts
 

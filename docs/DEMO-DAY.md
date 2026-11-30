@@ -16,7 +16,7 @@ Plain-language guide for the presenter. Work top to bottom. Commands are run in 
    8. `supabase/migrations/0008_kb_result.sql` (what a recipe's finished piece looks like)
    9. `supabase/migrations/0009_profile_email_account_type.sql` (profile `email` copied from the login, and `account_type`: `real`, `guest` or `demo`)
    10. `supabase/migrations/0010_scan_output_accounts_only.sql` (guests can upload, but only accounts can read scan results, matches, corrections and guides)
-   11. `supabase/migrations/0011_ai_outputs.sql` (all AI output in its own `ai_outputs` table and `ai-images` bucket), then `npm run move:ai-images -- --apply` to move existing Concept images into that bucket
+   11. `supabase/migrations/0011_ai_outputs.sql` (all AI output in its own `ai_outputs` table and `ai-images` bucket), then deploy the version that reads it, then `npm run move:ai-images -- --apply` to move existing Concept images into that bucket (not before the deploy: the older version reads them from `garments`)
    12. `supabase/migrations/0012_drop_old_ai_columns.sql`: **only after** the app version that reads `ai_outputs` is deployed and checked (it removes the old AI columns)
 
    Either paste each file into the SQL editor and run it, or set `SUPABASE_DB_URL` in `.env` (Connect > Session pooler URI, with the database password) and run, for each file:
