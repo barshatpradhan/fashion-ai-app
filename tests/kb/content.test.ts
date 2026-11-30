@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import path from 'node:path';
 import { readKbFiles, loadKbFromCsv } from '@/lib/kb/csvEntries';
-import { validateAll } from '@/lib/kb/tables';
+import { validateAll, sourceSites } from '@/lib/kb/tables';
 import { matchEntries } from '@/lib/domain/matching';
-import { NAMED_STYLES, FABRICS, GARMENT_TYPES } from '@/lib/domain/vocabulary';
+import { NAMED_STYLES, FABRICS, FIBRES, GARMENT_TYPES } from '@/lib/domain/vocabulary';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 
 // The shipped knowledge base (content/kb/*.csv), not a fixture: it must import cleanly and cover the vocabulary.
@@ -66,13 +66,30 @@ describe('content/kb', () => {
     for (const r of of('redesign')) expect(r.steps?.length, r.id).toBeGreaterThan(0);
   });
 
-  it('has one garment-knowledge row per garment type and one fabric note per fabric', () => {
+  it('has one garment-knowledge row per garment type and one profile per fabric and per fibre', () => {
     expect(of('garment').map((e) => e.garmentType).sort()).toEqual([...GARMENT_TYPES].sort());
-    expect(of('fabric').map((e) => e.fabric).sort()).toEqual([...FABRICS].sort());
+    expect(of('fabric').map((e) => e.fabric).sort()).toEqual([...FABRICS, ...FIBRES].sort());
+    for (const e of of('fabric')) expect(e.materialKind, e.id).toBe((FIBRES as readonly string[]).includes(e.fabric!) ? 'fibre' : 'fabric');
+  });
+
+  // The 20 profiles that existed before the split keep their content (so reviewed rows stay reviewed); every
+  // profile added with it explains how the cloth is made, how to recognise it and how to care for it.
+  it('every new profile has made, recognise and care', () => {
+    const OLD = ['cotton', 'linen', 'silk', 'wool', 'denim', 'polyester', 'polyester blend', 'nylon', 'rayon', 'viscose',
+      'chiffon', 'satin', 'cashmere', 'leather', 'knit', 'velvet', 'corduroy', 'fleece', 'jersey', 'tweed'];
+    const missing = of('fabric').filter((e) => !OLD.includes(e.fabric!) && !(e.made && e.recognise && e.care)).map((e) => e.id);
+    expect(missing).toEqual([]);
+  });
+
+  it('every profile with history has two or more sources from different sites', () => {
+    const withHistory = of('fabric').filter((e) => e.history);
+    expect(withHistory.length).toBeGreaterThan(0);
+    for (const e of withHistory) expect(sourceSites(e.historySources ?? []), e.id).toBeGreaterThanOrEqual(2);
   });
 
   it('never tells anyone to buy anything or names a price', () => {
-    const text = entries.map((e) => [e.title, e.body, ...(e.steps ?? []), ...(e.tools ?? []), e.care, e.sewingTips, e.cuttingTips, e.result].join(' ')).join('\n');
+    const text = entries.map((e) => [e.title, e.body, ...(e.steps ?? []), ...(e.tools ?? []), e.care, e.sewingTips, e.cuttingTips, e.result,
+      e.made, e.recognise, e.history].join(' ')).join('\n');
     expect(text).not.toMatch(/\b(buy|buying|purchase|order online|prices?)\b|[$£€]\s?\d/i);
   });
 
