@@ -8,8 +8,7 @@ import {
 import { confirmedFromCorrections, hasFabricCorrection, type CorrectionRow } from '@/lib/domain/corrections';
 import { matchEntries } from '@/lib/domain/matching';
 import { redactMatch, type PublicMatch } from '@/lib/domain/redact';
-import { isFabric, isFibre, effectiveMaterial, confirmedForScan, type Material, type MaterialScan } from '@/lib/domain/material';
-import type { CompositionRow } from '@/lib/domain/careLabel';
+import { isFabric, isFibre, effectiveMaterial, confirmedForScan, storedFibre, type Material, type MaterialScan } from '@/lib/domain/material';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { KbEntry, Confirmed, MatchResult } from '@/lib/domain/types';
 
@@ -116,17 +115,6 @@ export async function runCorrect(userId: string, input: unknown, repo: Correctio
       match: redactMatch(match, await hasFullRecipeAccess(repo, userId)), needsFabricConfirm,
       material: effectiveMaterial(scan.vision, scanAfter, after),
     },
-  };
-}
-
-/** The fibre columns of a scans row (0015); label_composition is stored as { composition, text }. */
-export function storedFibre(row: Record<string, unknown>): Pick<MaterialScan, 'fibreFinal' | 'fibreSource' | 'labelComposition'> {
-  const src = row.fibre_source;
-  const label = row.label_composition as { composition?: unknown } | null | undefined;
-  return {
-    fibreFinal: typeof row.fibre_final === 'string' ? row.fibre_final : null,
-    fibreSource: src === 'vision' || src === 'label' || src === 'user' ? src : null,
-    labelComposition: Array.isArray(label?.composition) ? (label.composition as CompositionRow[]) : null,
   };
 }
 

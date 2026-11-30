@@ -8,7 +8,8 @@ import { withGuard } from '@/lib/ai/guard';
 import { AiRateLimitError, AiBadOutputError, AiTimeoutError } from '@/lib/ai/errors';
 import { matchEntries } from '@/lib/domain/matching';
 import type { VisionResult } from '@/lib/ai/visionSchema';
-import { confirmedFromCorrections, hasFabricCorrection, type CorrectionRow } from '@/lib/domain/corrections';
+import { hasFabricCorrection, type CorrectionRow } from '@/lib/domain/corrections';
+import { confirmedForScan, effectiveMaterial, storedFibre, type Material, type MaterialScan } from '@/lib/domain/material';
 import { redactMatch, type PublicMatch } from '@/lib/domain/redact';
 import type { KbEntry, MatchResult } from '@/lib/domain/types';
 import { PHOTO_BUCKET } from '@/lib/db/buckets';
@@ -42,7 +43,7 @@ const BUCKET = PHOTO_BUCKET;
 
 
 /** imagePath / cutoutPath are null once the user deleted the scan's images (closet delete / delete_scan). */
-export type ScanRow = { id: string; vision: VisionResult; imagePath?: string | null; cutoutPath?: string | null };
+export type ScanRow = { id: string; vision: VisionResult; imagePath?: string | null; cutoutPath?: string | null } & Partial<MaterialScan>;
 export type NewScan = {
   userId: string; imagePath: string; cutoutPath: string; imageHash: string; vision: VisionResult;
   fabricFinal: string; fabricSource: 'vision'; fibreFinal: string | null; fibreSource: 'vision' | null; provider: Provider; modelName: string; modelVersion: string;
@@ -79,7 +80,7 @@ export type AnalyzeResult =
   | {
       status: 200;
       /** `fabric` is the effective fabric: the latest user correction, else the vision guess. */
-      body: { scanId: string; vision: VisionResult; match: PublicMatch; needsFabricConfirm: boolean; fabric: string };
+      body: { scanId: string; vision: VisionResult; match: PublicMatch; needsFabricConfirm: boolean; fabric: string; material: Material };
     }
   | { status: 400 | 422 | 429 | 503; body: { error: string } };
 
@@ -136,8 +137,12 @@ export async function runAnalyze(userId: string, input: unknown, deps: AnalyzeDe
   const { repo } = deps;
 
   /** Full match (for persistence) plus the redacted response body. */
-  const build = (vision: VisionResult, entries: KbEntry[], corrections: CorrectionRow[] = []) => {
-    const confirmed = confirmedFromCorrections(corrections);
+  const build = (vision: VisionResult, entries: KbEntry[], corrections: CorrectionRow[] = [], stored: Partial<MaterialScan> = {}) => {
+    const scanMaterial: MaterialScan = {
+      fabricFinal: stored.fabricFinal ?? null, fibreFinal: stored.fibreFinal ?? null,
+      fibreSource: stored.fibreSource ?? null, labelComposition: stored.labelComposition ?? null,
+    };
+    const confirmed = confirmedForScan(corrections, scanMaterial);
     const match = matchEntries(vision, confirmed, entries);
     const needsFabricConfirm = hasFabricCorrection(corrections)
       ? false
@@ -148,6 +153,7 @@ export async function runAnalyze(userId: string, input: unknown, deps: AnalyzeDe
         scanId, vision, needsFabricConfirm,
         match: redactMatch(match, await hasFullRecipeAccess(repo, userId)),
         fabric: confirmed.fabric ?? vision.fabric_guess.value,
+        material: effectiveMaterial(vision, scanMaterial, confirmed),
       },
     });
     return { match, respond };
@@ -174,7 +180,7 @@ export async function runAnalyze(userId: string, input: unknown, deps: AnalyzeDe
     }
     // Rebuild from the scan's corrections so a re-upload shows what the user already confirmed.
     const [entries, corrections] = await Promise.all([repo.loadReviewedEntries(), repo.listCorrections(existing.id)]);
-    return build(existing.vision, entries, corrections).respond(existing.id);
+    return build(existing.vision, entries, corrections, existing).respond(existing.id);
   }
 
   const demo = await repo.isDemo(userId);
@@ -209,8 +215,9 @@ export async function runAnalyze(userId: string, input: unknown, deps: AnalyzeDe
   }
 
   const entries = await repo.loadReviewedEntries();
-  const built = build(vision, entries);
-  const scanId = await repo.insertScan(newScan());
+  const fresh = newScan();
+  const built = build(vision, entries, [], { fabricFinal: fresh.fabricFinal, fibreFinal: fresh.fibreFinal, fibreSource: fresh.fibreSource });
+  const scanId = await repo.insertScan(fresh);
   const rows = toMatchRows(built.match);
   try {
     if (rows.length) await repo.insertMatches(scanId, rows);
@@ -273,7 +280,8 @@ export function supabaseScanRepo(): ScanRepo {
     isDemo: (userId) => loadIsDemo(db, userId),
     isPremium: (userId) => loadIsPremium(db, userId),
     async findByHash(userId, imageHash) {
-      const { data, error } = await db.from('scans').select(`id, image_path, cutout_path, ${VISION_EMBED}`)
+      const { data, error } = await db.from('scans')
+        .select(`id, image_path, cutout_path, fabric_final, fibre_final, fibre_source, label_composition, ${VISION_EMBED}`)
         .eq('user_id', userId).eq('image_hash', imageHash).not('vision_output_id', 'is', null)
         .order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (error) throw error;
@@ -282,6 +290,7 @@ export function supabaseScanRepo(): ScanRepo {
         ? {
             id: data.id as string, vision,
             imagePath: (data.image_path as string | null) ?? null, cutoutPath: (data.cutout_path as string | null) ?? null,
+            fabricFinal: (data.fabric_final as string | null) ?? null, ...storedFibre(data as Record<string, unknown>),
           }
         : null;
     },

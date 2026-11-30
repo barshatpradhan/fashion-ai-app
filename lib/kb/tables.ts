@@ -246,12 +246,7 @@ export function validateAll(files: FileRows[]): string[] {
   return problems;
 }
 
-/** How many different sites the sources come from (www. ignored): kb:review needs at least two. */
-export function sourceSites(sources: Source[]): number {
-  return new Set(sources.map((x) => {
-    try { return new URL(x.url).hostname.replace(/^www\./, ''); } catch { return x.url; }
-  })).size;
-}
+export { sourceSites } from '@/lib/domain/sources';
 
 export function toPayloads(files: FileRows[]): ItemPayload[] {
   return files.flatMap(({ table, rows }) => rows.map((row, i) => table.toPayload(row, i)));

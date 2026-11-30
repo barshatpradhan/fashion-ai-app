@@ -77,3 +77,14 @@ export function effectiveMaterial(v: VisionResult, scan: MaterialScan, c: Confir
   const seenAs = !c.fabric && v.fabric_seen_as ? v.fabric_seen_as : null;
   return { fabric, fibre, fibreSource, seenAs, composition: scan.labelComposition };
 }
+
+/** The fibre columns of a scans row (0015); label_composition is stored as { composition, text }. */
+export function storedFibre(row: Record<string, unknown>): Pick<MaterialScan, 'fibreFinal' | 'fibreSource' | 'labelComposition'> {
+  const src = row.fibre_source;
+  const label = row.label_composition as { composition?: unknown } | null | undefined;
+  return {
+    fibreFinal: typeof row.fibre_final === 'string' ? row.fibre_final : null,
+    fibreSource: src === 'vision' || src === 'label' || src === 'user' ? src : null,
+    labelComposition: Array.isArray(label?.composition) ? (label.composition as CompositionRow[]) : null,
+  };
+}

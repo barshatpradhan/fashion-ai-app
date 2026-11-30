@@ -10,8 +10,7 @@ import {
 import { resolveGuide, isFail, supabaseGuideRepo, GUIDE_ERRORS } from '@/lib/db/guides';
 import { peek, displayTier as display } from '@/lib/domain/allowance';
 import { type CorrectionRow } from '@/lib/domain/corrections';
-import { confirmedForScan } from '@/lib/domain/material';
-import { storedFibre } from '@/lib/db/corrections';
+import { confirmedForScan, storedFibre } from '@/lib/domain/material';
 import { GENERIC_TAGS, NAMED_STYLES } from '@/lib/domain/vocabulary';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 

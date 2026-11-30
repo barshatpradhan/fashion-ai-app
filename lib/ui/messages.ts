@@ -19,10 +19,11 @@ export const MESSAGES = {
   scanInUse: 'This scan is still used by a piece in your closet.',
   unauthorized: 'Your session ended. Reload the page to continue.',
   accountRequired: 'Create a free account to see this.',
+  notALabel: "That doesn't look like a care label. Try a closer, sharper photo of the label inside the garment.",
 } as const;
 
 /** Outcomes the user caused or can fix by retrying: shown as a message, logged as a warning, not an error. */
-const EXPECTED = new Set(['not_a_garment', 'photo_unclear', 'daily_cap', 'ai_busy', 'unsupported_format']);
+const EXPECTED = new Set(['not_a_garment', 'photo_unclear', 'daily_cap', 'ai_busy', 'unsupported_format', 'not_a_label']);
 export function isExpectedOutcome(code: string | null | undefined): boolean {
   return !!code && EXPECTED.has(code);
 }
@@ -42,6 +43,8 @@ export function messageForError(code: string | null | undefined, context?: 'guid
       return MESSAGES.aiBusy;
     case 'daily_cap':
       return MESSAGES.dailyCap;
+    case 'not_a_label':
+      return MESSAGES.notALabel;
     case 'unsupported_format':
       return MESSAGES.unsupportedFormat;
     case 'not_found':

@@ -2,6 +2,9 @@
 import { FABRICS } from '@/lib/domain/vocabulary';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { KbEntry } from '@/lib/domain/types';
+import { splitLegacyFabric, type Material } from '@/lib/domain/material';
+import type { CompositionRow } from '@/lib/domain/careLabel';
+import { sourceSites } from '@/lib/domain/sources';
 
 export { firstSentence } from '@/lib/domain/redact';
 
@@ -82,4 +85,39 @@ export function materialNotes(
     return notes.find((n) => (n.fabric ?? n.tags[0] ?? '').toLowerCase() === w) ?? null;
   };
   return { fabric: own(material.fabric), fibre: own(material.fibre) };
+}
+
+/** Below this the vision fibre is a guess worth checking against the care label (same bar as the fabric confirm). */
+export const FIBRE_SURE_THRESHOLD = 0.7;
+
+/** A response from before the server sent `material`: read its one word as a fibre or a fabric. */
+export function legacyMaterial(word: string): Material {
+  const { fabric, fibre } = splitLegacyFabric(word);
+  return {
+    fabric: fabric ?? (fibre ? null : word || null), fibre, fibreSource: fibre ? 'vision' : null, seenAs: null, composition: null,
+  };
+}
+
+/** "Denim · Cotton", "Bouclé (AI reading) · Wool", or just one side when the other is unknown. */
+export function materialLine(m: Material): string {
+  const fabric = m.seenAs ? `${humanize(m.seenAs)} (AI reading)` : m.fabric ? humanize(m.fabric) : '';
+  return [fabric, m.fibre ? humanize(m.fibre) : ''].filter(Boolean).join(' · ');
+}
+
+/** "98% cotton, 2% elastane"; fibres without a printed percentage are listed by name. */
+export function compositionText(rows: CompositionRow[]): string {
+  return rows.map((r) => (r.percent === null ? r.fibre : `${r.percent}% ${r.fibre}`)).join(', ');
+}
+
+export type ProfileHistory = { text: string; sources: { citation: string; url: string }[] };
+
+/** A profile's history, only with at least two safe sources from different sites (the publishing rule). */
+export function profileHistory(e: KbEntry): ProfileHistory | null {
+  if (!e.history) return null;
+  const sources = (e.historySources ?? []).flatMap((s) => {
+    const url = safeUrl(s.url);
+    return url ? [{ ...s, url }] : [];
+  });
+  if (sources.length < 2 || sourceSites(sources) < 2) return null;
+  return { text: e.history, sources: sources.map(({ citation, url }) => ({ citation, url })) };
 }

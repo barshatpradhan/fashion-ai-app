@@ -5,7 +5,13 @@ import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { KbEntry } from '@/lib/domain/types';
 import { isLockedRecipe, type PublicMatch } from '@/lib/domain/redact';
 import { messageForError } from '@/lib/ui/messages';
-import { fabricChoices, fabricNoteFor, featureLabels, firstSentence, humanize, safeUrl, splitRecipes, verifiedHistory } from '@/lib/ui/result';
+import {
+  fabricChoices, featureLabels, firstSentence, humanize, safeUrl, splitRecipes, verifiedHistory,
+  legacyMaterial, materialLine, compositionText, materialNotes, FIBRE_SURE_THRESHOLD,
+} from '@/lib/ui/result';
+import type { Material } from '@/lib/domain/material';
+import { CareLabelButton } from './CareLabelButton';
+import { MaterialProfile } from './MaterialProfile';
 import { HeroGarment } from './HeroGarment';
 import { Swatches } from './Swatches';
 import { FabricConfirm } from './FabricConfirm';
@@ -25,6 +31,8 @@ export type AnalyzeResponse = {
   needsFabricConfirm: boolean;
   /** Effective fabric (latest correction, else the vision guess). Older responses may omit it. */
   fabric?: string;
+  /** Fabric and fibre as the server worked them out. Responses from before 2026-11-30 omit it. */
+  material?: Material;
 };
 
 /** The uploaded images behind this result: re-POSTing them to /api/analyze is a free hash-cache hit. */
@@ -34,22 +42,22 @@ type Props = { result: AnalyzeResponse; heroSrc: string; isCutout: boolean; sour
 
 type CorrectBody = { scanId: string; field: 'fabric' | 'fibre' | 'garment_type' | 'named_style'; value: string; accept?: boolean };
 
-async function postCorrect(body: CorrectBody): Promise<{ match: PublicMatch; needsFabricConfirm: boolean }> {
+async function postCorrect(body: CorrectBody): Promise<{ match: PublicMatch; needsFabricConfirm: boolean; material?: Material }> {
   const res = await fetch('/api/correct', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const json = (await res.json().catch(() => ({}))) as { error?: string; match?: PublicMatch; needsFabricConfirm?: boolean };
+  const json = (await res.json().catch(() => ({}))) as { error?: string; match?: PublicMatch; needsFabricConfirm?: boolean; material?: Material };
   if (!res.ok || !json.match) throw new Error(json.error ?? 'server_error');
-  return { match: json.match, needsFabricConfirm: json.needsFabricConfirm === true };
+  return { match: json.match, needsFabricConfirm: json.needsFabricConfirm === true, material: json.material };
 }
 
 export function ResultView({ result, heroSrc, isCutout, source }: Props) {
   const { scanId, vision } = result;
   const [match, setMatch] = useState(result.match);
   const [needsConfirm, setNeedsConfirm] = useState(result.needsFabricConfirm);
-  const [fabric, setFabric] = useState(result.fabric ?? vision.fabric_guess.value);
+  const [material, setMaterial] = useState<Material>(result.material ?? legacyMaterial(result.fabric ?? vision.fabric_guess.value));
   const [garmentType, setGarmentType] = useState(vision.garment_type);
   const [busy, setBusy] = useState(false);
   const [fabricError, setFabricError] = useState<string | null>(null);
@@ -80,8 +88,9 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
       const r = await postCorrect({ scanId, field, value });
       setMatch(r.match);
       setNeedsConfirm(r.needsFabricConfirm);
-      if (field === 'fabric') setFabric(value);
-      else if (field === 'garment_type') setGarmentType(value);
+      if (r.material) setMaterial(r.material);
+      else if (field === 'fabric') setMaterial((m) => ({ ...m, fabric: value, seenAs: null }));
+      if (field === 'garment_type') setGarmentType(value);
       return true;
     } catch (err) {
       setEditError(messageForError((err as Error).message));
@@ -98,7 +107,7 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
       const r = await postCorrect({ scanId, field: 'fabric', value });
       setMatch(r.match);
       setNeedsConfirm(r.needsFabricConfirm);
-      setFabric(value);
+      setMaterial((m) => r.material ?? { ...m, fabric: value, seenAs: null });
     } catch (err) {
       setFabricError(messageForError((err as Error).message));
     } finally {
@@ -122,8 +131,10 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
 
   const history = verifiedHistory(match.history);
   const { free, others } = splitRecipes(match.recipes, match.freeRecipeId);
-  const fabricNote = fabricNoteFor(match.fabricNotes, fabric);
+  const profiles = materialNotes(match.fabricNotes, material);
   const garmentName = humanize(garmentType);
+  const fibreConfidence = vision.fibre_guess?.confidence ?? vision.fabric_guess.confidence;
+  const fibreUnsure = material.fibreSource === 'vision' && fibreConfidence < FIBRE_SURE_THRESHOLD;
 
   return (
     <div>
@@ -132,7 +143,7 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
         <HeroGarment
           src={heroSrc}
           alt={`Your ${garmentType}`}
-          fabric={fabric}
+          fabric={material.fabric ?? material.fibre ?? ''}
           features={featureLabels(vision, 6, garmentType)}
           isCutout={isCutout}
         />
@@ -141,7 +152,14 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
       <div className={ui.colWide}>
       <div className={s.heading}>
         <div>
-          <p className={ui.eyebrow}>{humanize(fabric)}</p>
+          <p className={ui.eyebrow} data-testid="material-line">{materialLine(material)}</p>
+          {material.fibreSource === 'label' || material.composition?.length || fibreUnsure ? (
+            <p className={s.materialNote}>
+              {material.fibreSource === 'label' ? <span>from the care label</span> : null}
+              {material.composition?.length ? <span>{compositionText(material.composition)}</span> : null}
+              {fibreUnsure ? <span>Read the care label to be sure</span> : null}
+            </p>
+          ) : null}
           <h1 className={s.garmentName}>{garmentName}</h1>
         </div>
         <Swatches colors={vision.colors} />
@@ -149,7 +167,20 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
 
       <AddToCloset scanId={scanId} />
 
-      <EditGarment fabric={fabric} garmentType={garmentType} busy={busy} error={editError} onSave={editGarment} />
+      <CareLabelButton
+        scanId={scanId}
+        disabled={busy}
+        onRead={(r) => { setMaterial(r.material); setMatch(r.match); }}
+      />
+
+      <EditGarment
+        fabric={material.fabric ?? ''}
+        fibre={material.fibre}
+        garmentType={garmentType}
+        busy={busy}
+        error={editError}
+        onSave={editGarment}
+      />
 
       {needsConfirm ? (
         <FabricConfirm
@@ -186,11 +217,8 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
             {firstSentence(match.garmentNote.construction)}
           </p>
         ) : null}
-        {fabricNote ? (
-          <p className={s.fabricNote}>
-            <strong>About {fabric}.</strong> {firstSentence(fabricNote.body)}
-          </p>
-        ) : null}
+        {profiles.fabric && material.fabric ? <MaterialProfile entry={profiles.fabric} name={material.fabric} /> : null}
+        {profiles.fibre && material.fibre ? <MaterialProfile entry={profiles.fibre} name={material.fibre} /> : null}
       </section>
       </div>
       </div>

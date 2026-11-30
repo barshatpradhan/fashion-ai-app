@@ -92,6 +92,25 @@ describe('runAnalyze', () => {
     expect(s.repo.insertScan).not.toHaveBeenCalled();
   });
 
+  it('a new scan responds with its material (fabric and vision fibre)', async () => {
+    const s = setup({ analyze: async () => vision({ fibre_guess: { value: 'cotton', confidence: 0.5, alternatives: [] } }) });
+    const r = await runAnalyze(U, body, s.deps);
+    expect((r.body as { material: unknown }).material)
+      .toEqual({ fabric: 'denim', fibre: 'cotton', fibreSource: 'vision', seenAs: null, composition: null });
+  });
+
+  it('a cache hit responds with the stored label fibre and matches on it', async () => {
+    const composition = [{ fibre: 'linen', percent: 100, listed: true }];
+    const entries = [kb('f-linen', 'fabric', ['linen'])];
+    const s = setup({ entries, existing: {
+      id: 'scan-old', vision: vision(), fabricFinal: 'denim', fibreFinal: 'linen', fibreSource: 'label', labelComposition: composition,
+    } });
+    const r = await runAnalyze(U, body, s.deps);
+    const b = r.body as { material: unknown; match: { fabricNotes: { id: string }[] } };
+    expect(b.material).toMatchObject({ fabric: 'denim', fibre: 'linen', fibreSource: 'label', composition });
+    expect(b.match.fabricNotes.map((e) => e.id)).toEqual(['f-linen']);
+  });
+
   it('cache hit on a scan that still has its images leaves the paths alone', async () => {
     const s = setup({ existing: { id: 'scan-old', vision: vision(), imagePath: `${U}/old.jpg`, cutoutPath: `${U}/old-cut.png` } });
     expect((await runAnalyze(U, body, s.deps)).status).toBe(200);

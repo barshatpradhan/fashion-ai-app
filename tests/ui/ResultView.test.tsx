@@ -105,7 +105,7 @@ describe('ResultView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Not right? Edit fabric, fibre or type' }));
     fireEvent.change(screen.getByLabelText('Fabric'), { target: { value: 'velvet' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save fabric' }));
-    await waitFor(() => expect(screen.getByText('Velvet', { selector: 'p' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('material-line').textContent).toBe('Velvet · Linen'));
     expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string))
       .toEqual({ scanId: 'scan-1', field: 'fabric', value: 'velvet' });
   });

@@ -215,6 +215,41 @@
   margin-top: var(--space-4);
 }
 
+/* Fabric and fibre: where the fibre came from, the label's composition, a nudge to read the label. */
+.materialNote {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* A fabric or fibre profile: a card with short labelled sections. */
+.profile {
+  composes: card from './ui.module.css';
+  margin-top: var(--space-4);
+  max-width: 62ch;
+}
+
+.profileList {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+}
+
+.profileList dt {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.profileList dd {
+  margin: var(--space-1) 0 0;
+}
+
 .cardFree {
   composes: card from './ui.module.css';
   border-color: var(--ink);
