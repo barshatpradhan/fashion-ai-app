@@ -60,12 +60,12 @@ describe('OpenAI provider: JSON jobs use strict structured outputs', () => {
     expect(open).toEqual([]);
   });
 
-  it('readCareLabel: label model; fabric outside the list becomes null', async () => {
-    create.mockResolvedValue(answer({ fabric: 'cotton', text: '100% COTTON' }));
-    expect(await ai.readCareLabel(jpeg)).toEqual({ fabric: 'cotton', text: '100% COTTON' });
+  it('readCareLabel: label model; the composition, with off-list fibres kept but not listed', async () => {
+    create.mockResolvedValue(answer({ is_label: true, composition: [{ fibre: 'cotton', percent: 100 }], text: '100% COTTON' }));
+    expect(await ai.readCareLabel(jpeg)).toEqual({ isLabel: true, composition: [{ fibre: 'cotton', percent: 100, listed: true }], text: '100% COTTON' });
     expect(create.mock.calls[0][0].model).toBe(models.openaiLabel);
-    create.mockResolvedValue(answer({ fabric: 'unobtainium', text: 'x' }));
-    expect((await ai.readCareLabel(jpeg)).fabric).toBeNull();
+    create.mockResolvedValue(answer({ is_label: true, composition: [{ fibre: 'unobtainium', percent: 100 }], text: 'x' }));
+    expect((await ai.readCareLabel(jpeg)).composition[0].listed).toBe(false);
   });
 
   it('writeGuide: guide model; history refs outside the given entries are dropped', async () => {

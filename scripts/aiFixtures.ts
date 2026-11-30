@@ -14,6 +14,7 @@ import { confirmedFromCorrections } from '@/lib/domain/corrections';
 import { validateLooks } from '@/lib/domain/outfits';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { CareLabel, GuideBody } from '@/lib/ai/prompts';
+import { mainFibre } from '@/lib/domain/careLabel';
 import type { Garment, KbEntry } from '@/lib/domain/types';
 
 export const FIXTURES = join(process.cwd(), 'tests', 'fixtures', 'ai');
@@ -102,7 +103,8 @@ export function visionChecks(photo: string, v: VisionResult): Check[] {
 export function labelChecks(l: CareLabel): Check[] {
   const text = l.text.toUpperCase().replace(/\s+/g, ' ');
   return [
-    check('fabric cotton', l.fabric === 'cotton'),
+    check('is a label', l.isLabel),
+    check('fibre cotton', mainFibre(l) === 'cotton'),
     ...LABEL_MUST_READ.map((t) => check(`reads "${t}"`, text.includes(t))),
   ];
 }

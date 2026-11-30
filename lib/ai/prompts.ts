@@ -5,10 +5,11 @@
 import { z } from 'zod';
 import { AiBadOutputError } from '@/lib/ai/errors';
 import { parseVision, VisionParseError, type VisionResult } from '@/lib/ai/visionSchema';
-import { NAMED_STYLES, GENERIC_TAGS, MATERIALS, FIBRES, FABRICS } from '@/lib/domain/vocabulary';
+import { NAMED_STYLES, GENERIC_TAGS, FIBRES, FABRICS } from '@/lib/domain/vocabulary';
 import type { KbEntry, Garment, StyleProfile } from '@/lib/domain/types';
 
-export type CareLabel = { fabric: string | null; text: string };
+import { normalizeCareLabel, type CareLabel } from '@/lib/domain/careLabel';
+export type { CareLabel } from '@/lib/domain/careLabel';
 export type GuideBody = { steps: string[]; tools: string[]; historyRefs: string[] };
 
 export const VISION_PROMPT = `You describe a single clothing item from a photo.
@@ -26,8 +27,10 @@ Rules:
 - "colors": every visible colour with a "#rrggbb" hex.
 Return JSON with keys: is_garment (boolean), image_quality (clear|blurry|too_dark), garment_type (string), category (top|bottom|dress|outerwear|accessory|other), parts (object of part name to short description), pattern (string), colors ([{name, hex}]), fabric_guess ({value, confidence 0-1, alternatives[]}), fibre_guess ({value, confidence 0-1, alternatives[]}), fabric_seen_as (string), condition_notes (string), visible_techniques (string[]), tags (string[]), named_styles ([{style, confidence}]).`;
 
-export const CARE_PROMPT = `Read the care label in this photo. Return JSON {"fabric": string|null, "text": string}.
-"text" is the label text exactly as printed. "fabric" is the main fabric, lowercase, chosen ONLY from: ${MATERIALS.join(', ')}; use null if not stated or not in the list.`;
+export const CARE_PROMPT = `Read the care label in this photo. Return JSON {"is_label": boolean, "composition": [{"fibre": string, "percent": number|null}], "text": string}.
+"is_label" is false if the photo is not a garment's care or content label (or nothing on it can be read); then "composition" is [].
+"composition" lists every fibre the label states, in printed order, each with its percentage (null if none is printed). Write each fibre lowercase; when it is one of these, use exactly this name: ${FIBRES.join(', ')} (so spandex or lycra is "elastane", polyamide is "nylon"). Otherwise write the fibre as printed. Never guess a fibre the label does not state.
+"text" is the label text exactly as printed.`;
 
 /**
  * The guide is written ONLY from the entries given: the recipe, the verified history and, when there is a
@@ -84,9 +87,7 @@ export function finishVision(raw: unknown): VisionResult {
 }
 
 export function finishCareLabel(raw: unknown): CareLabel {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as { fabric?: unknown; text?: unknown };
-  const fabric = typeof r.fabric === 'string' && (MATERIALS as readonly string[]).includes(r.fabric) ? r.fabric : null;
-  return { fabric, text: typeof r.text === 'string' ? r.text : '' };
+  return normalizeCareLabel(raw);
 }
 
 const guideSchema = z.object({
