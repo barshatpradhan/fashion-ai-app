@@ -24,19 +24,44 @@ export const DEFAULT_STYLE_PROFILE: StyleProfile = {
   climate: 'temperate',
 };
 
+export type KbKind = 'history' | 'redesign' | 'fabric' | 'garment';
+
+/**
+ * One knowledge-base entry, whichever table it lives in (kb_items plus its kb_recipes / kb_history /
+ * kb_fabrics / kb_garments row). Only the fields of its own kind are set.
+ */
 export type KbEntry = {
   id: string;
-  kind: 'history' | 'redesign' | 'fabric';
+  kind: KbKind;
   title: string;
   body: string;
   tags: string[];
+  status: 'draft' | 'reviewed';
+  // redesign (kb_recipes)
   difficulty?: 'beginner' | 'intermediate' | 'advanced';
+  timeEstimate?: string;
   tools?: string[];
   steps?: string[];
-  sources?: { citation: string; url: string; accessed: string }[];
-  /** Redesign only: what the finished piece looks like. Briefs the Concept image; never shown as a claim. */
+  /** What the finished piece looks like. Briefs the Concept image; never shown as a claim. */
   result?: string;
-  status: 'draft' | 'reviewed';
+  garmentTypes?: string[];
+  skills?: string[];
+  // history (kb_history)
+  namedStyle?: string;
+  era?: string;
+  sources?: { citation: string; url: string; accessed: string }[];
+  // fabric (kb_fabrics)
+  fabric?: string;
+  care?: string;
+  sewingTips?: string;
+  cuttingTips?: string;
+  // garment (kb_garments)
+  garmentType?: string;
+  parts?: string[];
+  construction?: string;
+  recognise?: string;
+  remakesWell?: string;
+  commonFabrics?: string[];
 };
 
 /** User-confirmed values from Corrections. */
@@ -52,6 +77,8 @@ export type MatchResult = {
   history: KbEntry[];
   recipes: KbEntry[];
   fabricNotes: KbEntry[];
+  /** "About this garment": the reviewed garment-knowledge entry for the scanned type, if there is one. */
+  garmentNote: KbEntry | null;
   freeRecipeId: string | null;
   styleQuestions: { style: string; confidence: number }[];
 };

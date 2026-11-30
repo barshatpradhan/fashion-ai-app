@@ -21,7 +21,7 @@ const vision: VisionResult = {
 const base: AnalyzeResponse = {
   scanId: 'scan-1', vision, needsFabricConfirm: true, fabric: 'linen',
   match: {
-    history: [], fabricNotes: [], freeRecipeId: 'a',
+    history: [], fabricNotes: [], garmentNote: null, freeRecipeId: 'a',
     // As the server sends it to a free user: 'b' is already redacted to a LockedRecipe.
     recipes: [recipe('a', 'beginner', 'Crop it. Then hem.'), { id: 'b', kind: 'redesign', title: 'Recipe b', difficulty: 'advanced', teaser: 'Rebuild the yoke.' }],
     styleQuestions: [{ style: 'breton-stripe', confidence: 0.6 }],
@@ -29,6 +29,22 @@ const base: AnalyzeResponse = {
 };
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('ResultView: About this garment', () => {
+  const note: KbEntry = {
+    id: 'g', kind: 'garment', title: 'About the shirt', body: '', tags: ['shirt'], status: 'reviewed', garmentType: 'shirt',
+    parts: ['collar', 'yoke', 'cuffs'], construction: 'Two fronts and a back joined at the shoulders. Sleeves are set in.',
+  };
+  it('shows the parts and how it is built when there is a reviewed garment note', () => {
+    render(<ResultView result={{ ...base, match: { ...base.match, garmentNote: note } }} heroSrc="blob:x" isCutout />);
+    expect(screen.getByText('About this garment.')).toBeTruthy();
+    expect(screen.getByText(/Its main parts: collar, yoke, cuffs\. Two fronts and a back joined at the shoulders\./)).toBeTruthy();
+  });
+  it('shows nothing when there is none', () => {
+    render(<ResultView result={base} heroSrc="blob:x" isCutout />);
+    expect(screen.queryByText('About this garment.')).toBeNull();
+  });
+});
 
 describe('ResultView', () => {
   it('renders the hero, swatches, prompts, empty history copy, free and locked recipes', () => {

@@ -18,6 +18,8 @@ Plain-language guide for the presenter. Work top to bottom. Commands are run in 
    10. `supabase/migrations/0010_scan_output_accounts_only.sql` (guests can upload, but only accounts can read scan results, matches, corrections and guides)
    11. `supabase/migrations/0011_ai_outputs.sql` (all AI output in its own `ai_outputs` table and `ai-images` bucket), then deploy the version that reads it, then `npm run move:ai-images -- --apply` to move existing Concept images into that bucket (not before the deploy: the older version reads them from `garments`)
    12. `supabase/migrations/0012_drop_old_ai_columns.sql`: **only after** the app version that reads `ai_outputs` is deployed and checked (it removes the old AI columns)
+   13. `supabase/migrations/0013_kb_split.sql` (knowledge base split into `kb_items` + `kb_recipes`, `kb_history`, `kb_fabrics`, `kb_garments`; existing rows copied with their ids; the old table stays as `kb_entries_legacy` behind a read-only `kb_entries` view). Then `npm run kb:import` (new rows go in as drafts) and deploy the version that reads `kb_items`. To prove it first without keeping anything: `psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/checks/0013_kb_split.check.sql`, and for the import `npm run kb:import -- --out .cache/kb/payload.json` then `supabase/checks/kb_import.check.sql` (both roll back).
+   14. `supabase/migrations/0014_kb_drop_legacy.sql`: **only after** the version that reads `kb_items` is deployed and checked (it drops the `kb_entries` view and the old table)
 
    Either paste each file into the SQL editor and run it, or set `SUPABASE_DB_URL` in `.env` (Connect > Session pooler URI, with the database password) and run, for each file:
    `psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -1 -f supabase/migrations/<file>`
@@ -47,9 +49,9 @@ Plain-language guide for the presenter. Work top to bottom. Commands are run in 
 
 ## 2. Knowledge base
 
-All history claims come from `content/kb/entries.csv` and only show once a team member marks them reviewed. See `content/kb/README.md`.
+All history claims come from `content/kb/history.csv` and only show once a team member marks them reviewed. Recipes, fabric notes and garment knowledge live in `recipes.csv`, `fabrics.csv` and `garments.csv`. See `content/kb/README.md`.
 
-1. `npm run kb:import` loads the CSV as drafts. Re-importing leaves unchanged reviewed rows alone; changed rows go back to draft.
+1. `npm run kb:import` loads all four CSVs as drafts (all validated first; nothing is written if any row is invalid). Re-importing leaves unchanged reviewed rows alone; changed rows go back to draft.
 2. For each entry, the reviewer opens every source link and checks the claim against it. Only then run:
    `npm run kb:review -- <slug> "<your name>"`
 3. **Never review rows titled `[DEV] ...`.** They are placeholders, not real content.

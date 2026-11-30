@@ -5,10 +5,10 @@
  *   care-label.*                                a printed care label
  * Photos are turned into what the app sends: JPEG, longest side 1024 px (the browser's prepareImage).
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { parseKbCsv, toDbRow } from '@/lib/kb/importRows';
+import { loadKbFromCsv } from '@/lib/kb/csvEntries';
 import { matchEntries } from '@/lib/domain/matching';
 import { confirmedFromCorrections } from '@/lib/domain/corrections';
 import { validateLooks } from '@/lib/domain/outfits';
@@ -51,17 +51,9 @@ export async function loadPhotos(): Promise<{ garments: Photo[]; label: Photo | 
   return { garments, label };
 }
 
-/** The KB as shipped in content/kb/entries.csv, every entry treated as reviewed. */
+/** The KB as shipped in content/kb/*.csv, every entry treated as reviewed. */
 export function loadKb(): KbEntry[] {
-  const rows = parseKbCsv(readFileSync(join(process.cwd(), 'content', 'kb', 'entries.csv'), 'utf8'));
-  return rows.map((r) => {
-    const d = toDbRow(r);
-    return {
-      id: d.slug, kind: d.kind as KbEntry['kind'], title: d.title, body: d.body ?? '', tags: d.tags,
-      difficulty: (d.difficulty ?? undefined) as KbEntry['difficulty'], tools: d.tools ? d.tools.split(',').map((t) => t.trim()) : undefined,
-      steps: d.steps ?? undefined, sources: (d.sources ?? undefined) as KbEntry['sources'], result: d.result ?? undefined, status: 'reviewed',
-    };
-  });
+  return loadKbFromCsv(join(process.cwd(), 'content', 'kb'), 'reviewed');
 }
 
 /** The recipe and history the app itself would pick for this reading. */

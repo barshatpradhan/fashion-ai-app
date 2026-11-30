@@ -80,8 +80,8 @@ export function createOpenAiProvider(deps: { client: () => OpenAiLike; models: (
       const raw = await json('label', deps.models().openaiLabel, [photo(jpeg, 'high'), text(CARE_PROMPT)], 'care_label', OPENAI_CARE_SCHEMA);
       return finishCareLabel(raw);
     },
-    async writeGuide(v, recipe, history) {
-      const raw = await json('guide', deps.models().openaiGuide, [text(guidePrompt(v, recipe, history))], 'redesign_guide', OPENAI_GUIDE_SCHEMA);
+    async writeGuide(v, recipe, history, garment = null) {
+      const raw = await json('guide', deps.models().openaiGuide, [text(guidePrompt(v, recipe, history, garment))], 'redesign_guide', OPENAI_GUIDE_SCHEMA);
       return finishGuide(raw, history);
     },
     async styleLooks(closet, profile, occasion) {

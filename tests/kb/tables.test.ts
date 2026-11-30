@@ -1,0 +1,149 @@
+import { describe, it, expect, vi } from 'vitest';
+import { TABLES, tableFor, parseCsv, validateAll, toPayloads, type CsvRow, type FileRows } from '@/lib/kb/tables';
+import { runKbImport, KbImportRefused, describeCounts, type ImportCounts } from '@/lib/kb/importKb';
+import { reviewBlocker } from '@/lib/kb/review';
+import { payloadToEntry } from '@/lib/kb/entries';
+import type { KbEntry } from '@/lib/domain/types';
+
+const SRC2 = JSON.stringify([
+  { citation: 'Museum A', url: 'https://museum.example/a', accessed: '2026-11-30' },
+  { citation: 'Encyclopedia B', url: 'https://encyclopedia.example/b', accessed: '2026-11-30' },
+]);
+const blank = (kind: KbEntry['kind']) => Object.fromEntries(tableFor(kind).columns.map((c) => [c, ''])) as CsvRow;
+const recipe = (o: Partial<CsvRow> = {}): CsvRow => ({ ...blank('redesign'), id: 'r-1', title: 'Crop it', body: 'B', tags: 'shirt|cotton', difficulty: 'beginner', steps: 'Cut|Hem', result: 'A cropped shirt.', ...o });
+const hist = (o: Partial<CsvRow> = {}): CsvRow => ({ ...blank('history'), id: 'h-1', title: 'Seersucker', named_style: 'seersucker', body: 'H', sources: SRC2, ...o });
+const fab = (o: Partial<CsvRow> = {}): CsvRow => ({ ...blank('fabric'), id: 'f-1', title: 'Linen', fabric: 'linen', tags: 'linen|shirt', body: 'F', ...o });
+const gar = (o: Partial<CsvRow> = {}): CsvRow => ({ ...blank('garment'), id: 'g-1', title: 'Shirt', garment_type: 'shirt', tags: 'shirt', parts: 'collar|cuffs', construction: 'C', ...o });
+const v = (kind: KbEntry['kind'], row: CsvRow) => tableFor(kind).validate(row).join('; ');
+const files = (o: Partial<Record<KbEntry['kind'], CsvRow[]>>): FileRows[] => TABLES.map((table) => ({ table, rows: o[table.kind] ?? [] }));
+
+describe('recipes.csv', () => {
+  it('accepts a valid row', () => expect(v('redesign', recipe())).toBe(''));
+  it('needs id, title, difficulty and steps', () => {
+    expect(v('redesign', recipe({ id: '' }))).toMatch(/id/);
+    expect(v('redesign', recipe({ title: ' ' }))).toMatch(/title/);
+    expect(v('redesign', recipe({ difficulty: 'expert' }))).toMatch(/difficulty/);
+    expect(v('redesign', recipe({ steps: '' }))).toMatch(/steps/);
+  });
+  it('takes vocabulary tags and garment types only', () => {
+    expect(v('redesign', recipe({ tags: 'shirt|sparkly' }))).toMatch(/sparkly/);
+    expect(v('redesign', recipe({ tags: 'Shirt' }))).toMatch(/lowercase/);
+    expect(v('redesign', recipe({ garment_types: 'shirt|kaftan' }))).toMatch(/kaftan/);
+  });
+  it('limits the result line', () => expect(v('redesign', recipe({ result: 'x'.repeat(401) }))).toMatch(/400/));
+});
+
+describe('history.csv', () => {
+  it('accepts a valid row', () => expect(v('history', hist())).toBe(''));
+  it('needs a Named Style (not a generic tag) and sources', () => {
+    expect(v('history', hist({ named_style: '' }))).toMatch(/named_style/);
+    expect(v('history', hist({ named_style: 'cotton' }))).toMatch(/Named Style/);
+    expect(v('history', hist({ sources: '' }))).toMatch(/sources/);
+    expect(v('history', hist({ sources: '[]' }))).toMatch(/sources/);
+  });
+  it('checks every source: citation, accessed date, http(s) url', () => {
+    expect(v('history', hist({ sources: 'not json' }))).toMatch(/JSON/);
+    expect(v('history', hist({ sources: JSON.stringify([{ citation: 'x', url: 'ftp://a', accessed: 'd' }]) }))).toMatch(/http/);
+    expect(v('history', hist({ sources: JSON.stringify([{ citation: 'x', url: 'https://a.b' }]) }))).toMatch(/accessed/);
+  });
+  it('is tagged with exactly its Named Style', () => {
+    expect(toPayloads(files({ history: [hist()] }))[0].tags).toEqual(['seersucker']);
+  });
+});
+
+describe('fabrics.csv and garments.csv', () => {
+  it('fabric must be one of FABRICS and its first tag', () => {
+    expect(v('fabric', fab())).toBe('');
+    expect(v('fabric', fab({ fabric: 'unobtainium', tags: 'cotton' }))).toMatch(/FABRICS/);
+    expect(v('fabric', fab({ tags: 'shirt|linen' }))).toMatch(/first tag/);
+  });
+  it('garment type must be a vocabulary type with parts and construction notes', () => {
+    expect(v('garment', gar())).toBe('');
+    expect(v('garment', gar({ garment_type: 'kaftan', tags: 'shirt' }))).toMatch(/garment_type/);
+    expect(v('garment', gar({ parts: '' }))).toMatch(/parts/);
+    expect(v('garment', gar({ construction: '' }))).toMatch(/construction/);
+    expect(v('garment', gar({ common_fabrics: 'cotton|unobtainium' }))).toMatch(/unobtainium/);
+  });
+});
+
+describe('rules across rows', () => {
+  it('one history row per Named Style; one row per fabric and garment type', () => {
+    expect(validateAll(files({ history: [hist(), hist({ id: 'h-2' })] })).join()).toMatch(/named_style "seersucker" already has a row/);
+    expect(validateAll(files({ fabric: [fab(), fab({ id: 'f-2' })] })).join()).toMatch(/fabric "linen" already/);
+    expect(validateAll(files({ garment: [gar(), gar({ id: 'g-2' })] })).join()).toMatch(/garment_type "shirt" already/);
+  });
+  it('ids are unique across all files (they share kb_items.slug)', () => {
+    expect(validateAll(files({ redesign: [recipe({ id: 'same' })], fabric: [fab({ id: 'same' })] })).join()).toMatch(/also used in recipes.csv/);
+  });
+});
+
+describe('payloads', () => {
+  it('detail has exactly the detail table\'s columns (what 0013 kb_import writes)', () => {
+    const cols: Record<string, string[]> = {
+      redesign: ['body', 'difficulty', 'time_estimate', 'tools', 'steps', 'result', 'garment_types', 'skills'],
+      history: ['named_style', 'body', 'era', 'sources'],
+      fabric: ['fabric', 'body', 'care', 'sewing_tips', 'cutting_tips'],
+      garment: ['garment_type', 'body', 'parts', 'construction', 'recognise', 'remakes_well', 'common_fabrics'],
+    };
+    for (const p of toPayloads(files({ redesign: [recipe()], history: [hist()], fabric: [fab()], garment: [gar()] }))) {
+      expect(Object.keys(p.detail).sort(), p.kind).toEqual([...cols[p.kind]].sort());
+    }
+  });
+  it('position is the row\'s order in its file', () => {
+    expect(toPayloads(files({ redesign: [recipe(), recipe({ id: 'r-2' })] })).map((p) => p.position)).toEqual([0, 1]);
+  });
+  it('parses quoted fields, commas and pipes', () => {
+    const rows = parseCsv('id,title,body,tags,difficulty,time_estimate,tools,steps,result,garment_types,skills\nr-1,"A, B",body,shirt|cotton,beginner,,"needle, thread",one|two,,,\n', tableFor('redesign').columns);
+    expect(rows[0].title).toBe('A, B');
+    expect(toPayloads(files({ redesign: rows }))[0].detail.steps).toEqual(['one', 'two']);
+  });
+});
+
+describe('kb:import', () => {
+  const counts = (): ImportCounts => {
+    const z = { inserted: 0, updated: 0, unchanged: 0, resultOnly: 0 };
+    return { redesign: { ...z }, history: { ...z }, fabric: { ...z }, garment: { ...z } };
+  };
+  it('writes nothing when any row in any file is invalid', async () => {
+    const importRows = vi.fn(async () => counts());
+    await expect(runKbImport(files({ redesign: [recipe()], history: [hist({ sources: '' })] }), { importRows })).rejects.toBeInstanceOf(KbImportRefused);
+    expect(importRows).not.toHaveBeenCalled();
+  });
+  it('sends every row of every file in one call', async () => {
+    const importRows = vi.fn(async () => counts());
+    await runKbImport(files({ redesign: [recipe()], history: [hist()], fabric: [fab()], garment: [gar()] }), { importRows });
+    expect(importRows).toHaveBeenCalledTimes(1);
+    const sent = (importRows.mock.calls as unknown as { kind: string }[][][])[0][0];
+    expect(sent.map((p) => p.kind)).toEqual(['redesign', 'history', 'fabric', 'garment']);
+  });
+  it('reports inserted / updated / unchanged per table', () => {
+    const c = counts();
+    c.redesign.inserted = 40;
+    expect(describeCounts(c)[0]).toBe('kb_recipes: 40 inserted, 0 updated (reset to draft), 0 unchanged, 0 result lines updated (review kept)');
+    expect(describeCounts(c)).toHaveLength(4);
+  });
+});
+
+describe('kb:review', () => {
+  const entry = (kind: KbEntry['kind'], row: CsvRow) => payloadToEntry(toPayloads(files({ [kind]: [row] }))[0], 'draft');
+  it('lets complete rows of every kind through', () => {
+    expect(reviewBlocker(entry('redesign', recipe()))).toBeNull();
+    expect(reviewBlocker(entry('history', hist()))).toBeNull();
+    expect(reviewBlocker(entry('fabric', fab()))).toBeNull();
+    expect(reviewBlocker(entry('garment', gar()))).toBeNull();
+  });
+  it('refuses history with fewer than two independent sources (the import accepts it as a draft)', () => {
+    const one = JSON.stringify([{ citation: 'Wiki', url: 'https://en.wikipedia.org/wiki/X', accessed: '2026-11-30' }]);
+    expect(v('history', hist({ sources: one }))).toBe('');
+    expect(reviewBlocker(entry('history', hist({ sources: one })))).toMatch(/two independent sources/);
+    const sameSite = JSON.stringify([
+      { citation: 'A', url: 'https://en.wikipedia.org/wiki/X', accessed: 'd' }, { citation: 'B', url: 'https://www.en.wikipedia.org/wiki/Y', accessed: 'd' },
+    ]);
+    expect(reviewBlocker(entry('history', hist({ sources: sameSite })))).toMatch(/two different sites/);
+  });
+  it('refuses a recipe without steps or difficulty, and an unknown slug', () => {
+    expect(reviewBlocker({ ...entry('redesign', recipe()), steps: [] })).toMatch(/steps/);
+    expect(reviewBlocker({ ...entry('redesign', recipe()), difficulty: undefined })).toMatch(/difficulty/);
+    expect(reviewBlocker(null)).toBe('unknown slug');
+  });
+});

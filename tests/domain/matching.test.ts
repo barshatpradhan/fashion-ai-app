@@ -107,6 +107,6 @@ describe('matchEntries fabric notes and accessories', () => {
   it('accessories return empty lists', () => {
     const v = vision({ category: 'accessory', named_styles: [{ style: 'breton-stripe', confidence: 0.9 }] });
     const r = matchEntries(v, none, [hist, cotton, entry({ id: 'r', tags: ['shirt'] })]);
-    expect(r).toEqual({ history: [], recipes: [], fabricNotes: [], freeRecipeId: null, styleQuestions: [] });
+    expect(r).toEqual({ history: [], recipes: [], fabricNotes: [], garmentNote: null, freeRecipeId: null, styleQuestions: [] });
   });
 });

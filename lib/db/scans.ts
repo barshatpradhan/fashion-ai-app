@@ -13,6 +13,7 @@ import { redactMatch, type PublicMatch } from '@/lib/domain/redact';
 import type { KbEntry, MatchResult } from '@/lib/domain/types';
 import { PHOTO_BUCKET } from '@/lib/db/buckets';
 import { VISION_EMBED, embeddedVision } from '@/lib/db/aiOutputs';
+import { KB_SELECT, toKbEntry } from '@/lib/kb/entries';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const SCAN_ERRORS = {
@@ -221,20 +222,12 @@ export async function runAnalyze(userId: string, input: unknown, deps: AnalyzeDe
   return built.respond(scanId);
 }
 
-export function toKbEntry(r: Record<string, unknown>): KbEntry {
-  return {
-    id: r.id as string,
-    kind: r.kind as KbEntry['kind'],
-    title: r.title as string,
-    body: (r.body as string | null) ?? '',
-    tags: (r.tags as string[] | null) ?? [],
-    difficulty: (r.difficulty as KbEntry['difficulty'] | null) ?? undefined,
-    tools: typeof r.tools === 'string' && r.tools ? r.tools.split(',').map((t) => t.trim()).filter(Boolean) : undefined,
-    steps: (r.steps as string[] | null) ?? undefined,
-    sources: (r.sources as KbEntry['sources'] | null) ?? undefined,
-    result: (r.result as string | null) ?? undefined,
-    status: r.status as KbEntry['status'],
-  };
+/** Reviewed knowledge-base entries from the split tables (0013), in their CSV order (ties in matching). */
+export async function loadReviewedKb(db: SupabaseClient): Promise<KbEntry[]> {
+  const { data, error } = await db.from('kb_items').select(KB_SELECT).eq('status', 'reviewed')
+    .order('kind').order('position').order('slug');
+  if (error) throw error;
+  return (data ?? []).map((r) => toKbEntry(r as Record<string, unknown>));
 }
 
 export async function loadIsPremium(db: SupabaseClient, userId: string): Promise<boolean> {
@@ -314,11 +307,7 @@ export function supabaseScanRepo(): ScanRepo {
       );
       if (error) throw error;
     },
-    async loadReviewedEntries() {
-      const { data, error } = await db.from('kb_entries').select('*').eq('status', 'reviewed');
-      if (error) throw error;
-      return (data ?? []).map(toKbEntry);
-    },
+    loadReviewedEntries: () => loadReviewedKb(db),
     listCorrections: (scanId) => listCorrectionRows(db, scanId),
   };
 }

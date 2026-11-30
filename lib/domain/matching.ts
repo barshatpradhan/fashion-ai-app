@@ -1,5 +1,6 @@
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { KbEntry, Confirmed, MatchResult } from '@/lib/domain/types';
+import { GARMENT_TYPES } from '@/lib/domain/vocabulary';
 
 export type { KbEntry, Confirmed, MatchResult };
 
@@ -8,6 +9,23 @@ const QUESTION_CONFIDENCE = 0.5;
 const MAX_RECIPES = 4;
 
 const lc = (s: string) => s.toLowerCase();
+/** "T Shirt" / "t_shirt" -> "t-shirt": the vocabulary's spelling. */
+const asTag = (s: string) => lc(s).trim().replace(/[\s_]+/g, '-');
+const garmentTypes = new Set<string>(GARMENT_TYPES);
+
+/**
+ * The reviewed garment-knowledge entry for the scanned type: the (corrected) garment type if it is a
+ * vocabulary type, else the first garment-type tag the scan carries ("Denim jacket" tagged jacket).
+ */
+function garmentNoteFor(entries: KbEntry[], garmentType: string, tags: string[]): KbEntry | null {
+  const byType = new Map(entries.filter((e) => e.kind === 'garment' && e.garmentType).map((e) => [asTag(e.garmentType!), e]));
+  const candidates = [asTag(garmentType), ...tags.map(asTag).filter((t) => garmentTypes.has(t))];
+  for (const c of candidates) {
+    const hit = byType.get(c);
+    if (hit) return hit;
+  }
+  return null;
+}
 
 /** Stable ranking by overlap with `scanTags`; zero overlap excluded. */
 function rank(entries: KbEntry[], scanTags: Set<string>): KbEntry[] {
@@ -19,7 +37,7 @@ function rank(entries: KbEntry[], scanTags: Set<string>): KbEntry[] {
 }
 
 export function matchEntries(v: VisionResult, c: Confirmed, entries: KbEntry[]): MatchResult {
-  const empty: MatchResult = { history: [], recipes: [], fabricNotes: [], freeRecipeId: null, styleQuestions: [] };
+  const empty: MatchResult = { history: [], recipes: [], fabricNotes: [], garmentNote: null, freeRecipeId: null, styleQuestions: [] };
   if (v.category === 'accessory') return empty;
 
   const reviewed = entries.filter((e) => e.status === 'reviewed');
@@ -49,6 +67,7 @@ export function matchEntries(v: VisionResult, c: Confirmed, entries: KbEntry[]):
   // A beginner ranked below the cap is swapped in as the last shown Recipe so the free one is always shown.
   if (free && !recipes.includes(free)) recipes[recipes.length - 1] = free;
   const fabricNotes = rank(reviewed.filter((e) => e.kind === 'fabric'), scanTags);
+  const garmentNote = garmentNoteFor(reviewed, garmentType, v.tags);
 
-  return { history, recipes, fabricNotes, freeRecipeId: free?.id ?? null, styleQuestions };
+  return { history, recipes, fabricNotes, garmentNote, freeRecipeId: free?.id ?? null, styleQuestions };
 }
