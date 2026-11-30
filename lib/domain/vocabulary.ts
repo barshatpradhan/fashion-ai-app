@@ -6,7 +6,6 @@ export const NAMED_STYLES = [
   'aloha-print',
   'tartan',
   'ikat',
-  'houndstooth',
   'peter-pan-collar',
   // Added 2026-11-30 with sourced history rows (content/kb/history.csv); each source was opened and checked.
   'seersucker',
@@ -27,7 +26,9 @@ export const GARMENT_TYPES = [
   'jeans', 'shorts', 'jumpsuit', 'scarf', 'bag', 'belt', 'hat',
 ] as const satisfies readonly string[];
 
-const PATTERNS = ['stripes', 'checks', 'plaid', 'floral', 'solid', 'polka-dot', 'graphic', 'animal-print'] as const;
+// houndstooth: a pattern tag only. It was a Named Style until 2026-11-30, when its history row was dropped
+// (no second independent source could be verified).
+const PATTERNS = ['stripes', 'checks', 'plaid', 'floral', 'solid', 'polka-dot', 'graphic', 'animal-print', 'houndstooth'] as const;
 
 const FITS = ['oversized', 'slim', 'relaxed', 'cropped', 'fitted', 'wide-leg'] as const;
 
