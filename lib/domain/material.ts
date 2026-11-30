@@ -1,5 +1,9 @@
 /** Fibre (what cloth is made of) vs fabric (how it is made): lookups and the read-time mapping for old scans. */
 import { FIBRES, FABRICS } from '@/lib/domain/vocabulary';
+import { confirmedFromCorrections, type CorrectionRow } from '@/lib/domain/corrections';
+import type { CompositionRow } from '@/lib/domain/careLabel';
+import type { Confirmed } from '@/lib/domain/types';
+import type { VisionResult } from '@/lib/ai/visionSchema';
 
 const fibres = new Set<string>(FIBRES);
 const fabrics = new Set<string>(FABRICS);
@@ -17,4 +21,59 @@ export function splitLegacyFabric(value: string | null | undefined): { fabric: s
   if (fibres.has(v)) return { fabric: null, fibre: v };
   if (fabrics.has(v)) return { fabric: v, fibre: null };
   return { fabric: null, fibre: null };
+}
+
+export type FibreSource = 'vision' | 'label' | 'user';
+
+/** The scan columns that decide the material (scans.fabric_final, fibre_final, fibre_source, label_composition). */
+export type MaterialScan = {
+  fabricFinal: string | null;
+  fibreFinal: string | null;
+  fibreSource: FibreSource | null;
+  labelComposition: CompositionRow[] | null;
+};
+
+export type Material = {
+  fabric: string | null;
+  fibre: string | null;
+  fibreSource: FibreSource | null;
+  /** The AI's own name for a fabric not on the list (shown as "(AI reading)"); null otherwise. */
+  seenAs: string | null;
+  /** The care label's composition, when one was read. */
+  composition: CompositionRow[] | null;
+};
+
+/**
+ * Corrections plus the scan's stored fibre. scans.fibre_final with source label or user is always the latest
+ * of the two (a label read and a fibre correction both write it), so it is the confirmed fibre.
+ */
+export function confirmedForScan(rows: CorrectionRow[], scan: Pick<MaterialScan, 'fibreFinal' | 'fibreSource'>): Confirmed {
+  const c = confirmedFromCorrections(rows);
+  if (scan.fibreFinal && (scan.fibreSource === 'label' || scan.fibreSource === 'user')) return { ...c, fibre: scan.fibreFinal };
+  return c;
+}
+
+/**
+ * What the garment is made of, for display. Fibre: the stored label/user fibre, else a user correction (an old
+ * "fabric" correction that names a fibre counts), else the vision fibre, else an old fibre word read as the
+ * fabric. Fabric: the first of the user correction, the stored fabric and the vision guess, if it is a fabric.
+ */
+export function effectiveMaterial(v: VisionResult, scan: MaterialScan, c: Confirmed): Material {
+  const fabricRaw = c.fabric ?? scan.fabricFinal ?? v.fabric_guess.value;
+  const fabric = fabricRaw && isFabric(fabricRaw) ? norm(fabricRaw) : null;
+
+  let fibre: string | null = null;
+  let fibreSource: FibreSource | null = null;
+  const pick = (value: string | null | undefined, source: FibreSource) => {
+    if (!fibre && value && isFibre(value)) { fibre = norm(value); fibreSource = source; }
+  };
+  if (scan.fibreSource === 'label' || scan.fibreSource === 'user') pick(scan.fibreFinal, scan.fibreSource);
+  pick(c.fibre, 'user');
+  pick(splitLegacyFabric(c.fabric).fibre, 'user');
+  pick(scan.fibreFinal, 'vision');
+  pick(v.fibre_guess?.value, 'vision');
+  pick(splitLegacyFabric(scan.fabricFinal ?? v.fabric_guess.value).fibre, 'vision');
+
+  const seenAs = !c.fabric && v.fabric_seen_as ? v.fabric_seen_as : null;
+  return { fabric, fibre, fibreSource, seenAs, composition: scan.labelComposition };
 }

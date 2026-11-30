@@ -200,6 +200,12 @@ describe('runAnalyze', () => {
     expect(r.status).toBe(400);
   });
 
+  it('stores the vision fibre with source vision when the AI named one on the list', async () => {
+    const s = setup({ analyze: async () => vision({ fibre_guess: { value: 'cotton', confidence: 0.5, alternatives: [] } }) });
+    expect((await runAnalyze(U, body, s.deps)).status).toBe(200);
+    expect(s.repo.insertScan).toHaveBeenCalledWith(expect.objectContaining({ fibreFinal: 'cotton', fibreSource: 'vision' }));
+  });
+
   it('stores scan and tag matches, and never touches profile credits', async () => {
     const entries = [kb('r1', 'redesign', ['denim', 'jacket']), kb('f1', 'fabric', ['denim']), kb('x', 'redesign', ['silk'])];
     const s = setup({ entries });
@@ -209,6 +215,7 @@ describe('runAnalyze', () => {
     expect(s.repo.insertScan).toHaveBeenCalledWith(expect.objectContaining({
       userId: U, imagePath: body.imagePath, cutoutPath: body.cutoutPath, imageHash: SHASH,
       fabricFinal: 'denim', fabricSource: 'vision', modelName: expect.any(String), modelVersion: expect.any(String),
+      fibreFinal: null, fibreSource: null,
     }));
     const call = (s.repo.insertMatches as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(call[0]).toBe('scan-new');

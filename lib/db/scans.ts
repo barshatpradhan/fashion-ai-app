@@ -45,7 +45,7 @@ const BUCKET = PHOTO_BUCKET;
 export type ScanRow = { id: string; vision: VisionResult; imagePath?: string | null; cutoutPath?: string | null };
 export type NewScan = {
   userId: string; imagePath: string; cutoutPath: string; imageHash: string; vision: VisionResult;
-  fabricFinal: string; fabricSource: 'vision'; provider: Provider; modelName: string; modelVersion: string;
+  fabricFinal: string; fabricSource: 'vision'; fibreFinal: string | null; fibreSource: 'vision' | null; provider: Provider; modelName: string; modelVersion: string;
 };
 export type MatchRow = { kbEntryId: string; score: number };
 
@@ -197,6 +197,7 @@ export async function runAnalyze(userId: string, input: unknown, deps: AnalyzeDe
   const newScan = (): NewScan => ({
     userId, imagePath, cutoutPath, imageHash: hash, vision,
     fabricFinal: vision.fabric_guess.value, fabricSource: 'vision',
+    fibreFinal: vision.fibre_guess?.value || null, fibreSource: vision.fibre_guess?.value ? 'vision' : null,
     // Whoever answered (AI_PROFILE): prod -> openai, dev -> gemini, with the model that read the photo.
     provider: jobModel('vision').provider, modelName: jobModel('vision').model, modelVersion: aiModels().profile,
   });
@@ -288,6 +289,8 @@ export function supabaseScanRepo(): ScanRepo {
         p_user: s.userId, p_image_path: s.imagePath, p_cutout_path: s.cutoutPath, p_image_hash: s.imageHash,
         p_vision: s.vision, p_provider: s.provider, p_model: s.modelName, p_version: s.modelVersion,
         p_fabric_final: s.fabricFinal, p_fabric_source: s.fabricSource,
+        // Needs 0015_fabric_profiles.sql (apply it before deploying this version).
+        p_fibre_final: s.fibreFinal, p_fibre_source: s.fibreSource,
       });
       if (error) throw error;
       return data as string;

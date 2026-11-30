@@ -67,6 +67,8 @@ export type KbEntry = {
 /** User-confirmed values from Corrections. */
 export type Confirmed = {
   fabric?: string;
+  /** The latest user or care-label fibre. */
+  fibre?: string;
   garmentType?: string;
   namedStyles: string[];
   /** Styles the user said "no" to: never produce history, never asked again. */

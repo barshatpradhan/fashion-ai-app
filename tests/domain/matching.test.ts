@@ -110,3 +110,21 @@ describe('matchEntries fabric notes and accessories', () => {
     expect(r).toEqual({ history: [], recipes: [], fabricNotes: [], garmentNote: null, freeRecipeId: null, styleQuestions: [] });
   });
 });
+
+describe('matchEntries: fabric and fibre tags', () => {
+  const fibreNote = entry({ id: 'f-wool', kind: 'fabric', tags: ['wool'] });
+  const fabricNote = entry({ id: 'f-chambray', kind: 'fabric', tags: ['chambray'] });
+  const newScan = vision({ fabric_guess: { value: 'chambray', confidence: 0.8, alternatives: [] }, fibre_guess: { value: 'wool', confidence: 0.5, alternatives: [] } });
+
+  it('both the fabric and the vision fibre are scan tags', () => {
+    expect(matchEntries(newScan, none, [fibreNote, fabricNote]).fabricNotes.map((e) => e.id).sort()).toEqual(['f-chambray', 'f-wool']);
+  });
+  it('a confirmed fibre (user or label) replaces the vision fibre', () => {
+    const r = matchEntries(newScan, { namedStyles: [], fibre: 'linen' }, [fibreNote, entry({ id: 'f-linen', kind: 'fabric', tags: ['linen'] })]);
+    expect(r.fabricNotes.map((e) => e.id)).toEqual(['f-linen']);
+  });
+  it('an old scan (no fibre_guess) matches exactly as before: its one word is a tag', () => {
+    const cottonNote = entry({ id: 'f-cotton', kind: 'fabric', tags: ['cotton'] });
+    expect(matchEntries(vision(), none, [cottonNote]).fabricNotes).toEqual([cottonNote]);
+  });
+});

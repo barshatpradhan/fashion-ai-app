@@ -41,9 +41,11 @@ export function matchEntries(v: VisionResult, c: Confirmed, entries: KbEntry[]):
   if (v.category === 'accessory') return empty;
 
   const reviewed = entries.filter((e) => e.status === 'reviewed');
+  // Old scans held fibre or fabric in this one word; it stays a tag either way.
   const fabric = c.fabric ?? v.fabric_guess.value;
+  const fibre = c.fibre ?? v.fibre_guess?.value ?? '';
   const garmentType = c.garmentType ?? v.garment_type;
-  const scanTags = new Set([...v.tags, fabric, garmentType].map(lc));
+  const scanTags = new Set([...v.tags, fabric, fibre, garmentType].filter(Boolean).map(lc));
 
   const rejected = new Set((c.rejectedStyles ?? []).map(lc));
   const confirmed = new Set(c.namedStyles.map(lc));
