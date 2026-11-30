@@ -1,6 +1,6 @@
 'use client';
 import { useState, type FormEvent } from 'react';
-import { FABRICS } from '@/lib/domain/vocabulary';
+import { MATERIALS } from '@/lib/domain/vocabulary';
 import ui from './ui.module.css';
 import s from './result.module.css';
 
@@ -15,7 +15,7 @@ type Props = {
 /** Always-available correction of the fabric (from the fixed list) or the garment type (free text). */
 export function EditGarment({ fabric, garmentType, busy, error, onSave }: Props) {
   const [open, setOpen] = useState(false);
-  const [fabricValue, setFabricValue] = useState((FABRICS as readonly string[]).includes(fabric) ? fabric : '');
+  const [fabricValue, setFabricValue] = useState((MATERIALS as readonly string[]).includes(fabric) ? fabric : '');
   const [typeValue, setTypeValue] = useState(garmentType);
 
   async function save(e: FormEvent, field: 'fabric' | 'garment_type', value: string) {
@@ -43,7 +43,7 @@ export function EditGarment({ fabric, garmentType, busy, error, onSave }: Props)
               disabled={busy}
             >
               <option value="" disabled>Choose a fabric</option>
-              {FABRICS.map((f) => <option key={f} value={f}>{f[0].toUpperCase() + f.slice(1)}</option>)}
+              {MATERIALS.map((f) => <option key={f} value={f}>{f[0].toUpperCase() + f.slice(1)}</option>)}
             </select>
             <button type="submit" className={`${ui.choice} ${ui.choicePrimary}`} disabled={busy || !fabricValue}>Save fabric</button>
           </form>

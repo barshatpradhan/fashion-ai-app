@@ -6,7 +6,7 @@
  * Lists in CSV cells are `|`-separated. Every row is imported as a draft; only `kb:review` publishes it.
  */
 import { parse } from 'csv-parse/sync';
-import { NAMED_STYLES, GENERIC_TAGS, FABRICS, GARMENT_TYPES } from '@/lib/domain/vocabulary';
+import { NAMED_STYLES, GENERIC_TAGS, MATERIALS, GARMENT_TYPES } from '@/lib/domain/vocabulary';
 import type { KbKind } from '@/lib/domain/types';
 
 export const RESULT_MAX = 400;
@@ -14,7 +14,7 @@ export const DIFFICULTIES = ['beginner', 'intermediate', 'advanced'] as const;
 
 const named = new Set<string>(NAMED_STYLES);
 const vocab = new Set<string>([...NAMED_STYLES, ...GENERIC_TAGS]);
-const fabrics = new Set<string>(FABRICS);
+const fabrics = new Set<string>(MATERIALS);
 const garmentTypes = new Set<string>(GARMENT_TYPES);
 
 export type CsvRow = Record<string, string>;

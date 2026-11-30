@@ -5,7 +5,7 @@
  * lib/ai/prompts.ts still run on every answer.
  */
 import { CATEGORIES, IMAGE_QUALITIES } from '@/lib/ai/visionSchema';
-import { NAMED_STYLES, GENERIC_TAGS, FABRICS } from '@/lib/domain/vocabulary';
+import { NAMED_STYLES, GENERIC_TAGS, MATERIALS } from '@/lib/domain/vocabulary';
 
 const str = { type: 'string' } as const;
 const strList = { type: 'array', items: str } as const;
@@ -20,7 +20,7 @@ export const OPENAI_VISION_SCHEMA = closed({
   parts: { type: 'array', items: closed({ part: str, description: str }) },
   pattern: str,
   colors: { type: 'array', items: closed({ name: str, hex: str }) },
-  fabric_guess: closed({ value: { type: 'string', enum: [...FABRICS] }, confidence: { type: 'number' }, alternatives: strList }),
+  fabric_guess: closed({ value: { type: 'string', enum: [...MATERIALS] }, confidence: { type: 'number' }, alternatives: strList }),
   condition_notes: str,
   visible_techniques: strList,
   tags: { type: 'array', items: { type: 'string', enum: [...new Set([...NAMED_STYLES, ...GENERIC_TAGS])] } },
@@ -42,7 +42,7 @@ export function fromOpenAiVision(raw: unknown): unknown {
 }
 
 export const OPENAI_CARE_SCHEMA = closed({
-  fabric: { type: ['string', 'null'], enum: [...FABRICS, null] },
+  fabric: { type: ['string', 'null'], enum: [...MATERIALS, null] },
   text: str,
 });
 

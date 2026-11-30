@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { AiBadOutputError } from '@/lib/ai/errors';
 import { parseVision, VisionParseError, type VisionResult } from '@/lib/ai/visionSchema';
-import { NAMED_STYLES, GENERIC_TAGS, FABRICS } from '@/lib/domain/vocabulary';
+import { NAMED_STYLES, GENERIC_TAGS, MATERIALS } from '@/lib/domain/vocabulary';
 import type { KbEntry, Garment, StyleProfile } from '@/lib/domain/types';
 
 export type CareLabel = { fabric: string | null; text: string };
@@ -18,13 +18,13 @@ Rules:
 - "image_quality": "blurry" if the garment is too out of focus to see its details, "too_dark" if it is too dark or underexposed to see them, otherwise "clear". Judge the garment, not the background.
 - If no garment is visible, set "is_garment" to false.
 - "tags": choose ONLY from this list, lowercase, written exactly as listed: ${[...NAMED_STYLES, ...GENERIC_TAGS].join(', ')}.
-- "fabric_guess.value": choose ONLY from this list, lowercase, exactly as listed: ${FABRICS.join(', ')}.
+- "fabric_guess.value": choose ONLY from this list, lowercase, exactly as listed: ${MATERIALS.join(', ')}.
 - "named_styles": each "style" must be ONLY one of: ${NAMED_STYLES.join(', ')} (lowercase, exactly as listed), with a "confidence" from 0 to 1. Omit styles you do not see.
 - "colors": every visible colour with a "#rrggbb" hex.
 Return JSON with keys: is_garment (boolean), image_quality (clear|blurry|too_dark), garment_type (string), category (top|bottom|dress|outerwear|accessory|other), parts (object of part name to short description), pattern (string), colors ([{name, hex}]), fabric_guess ({value, confidence 0-1, alternatives[]}), condition_notes (string), visible_techniques (string[]), tags (string[]), named_styles ([{style, confidence}]).`;
 
 export const CARE_PROMPT = `Read the care label in this photo. Return JSON {"fabric": string|null, "text": string}.
-"text" is the label text exactly as printed. "fabric" is the main fabric, lowercase, chosen ONLY from: ${FABRICS.join(', ')}; use null if not stated or not in the list.`;
+"text" is the label text exactly as printed. "fabric" is the main fabric, lowercase, chosen ONLY from: ${MATERIALS.join(', ')}; use null if not stated or not in the list.`;
 
 /**
  * The guide is written ONLY from the entries given: the recipe, the verified history and, when there is a
@@ -82,7 +82,7 @@ export function finishVision(raw: unknown): VisionResult {
 
 export function finishCareLabel(raw: unknown): CareLabel {
   const r = (raw && typeof raw === 'object' ? raw : {}) as { fabric?: unknown; text?: unknown };
-  const fabric = typeof r.fabric === 'string' && (FABRICS as readonly string[]).includes(r.fabric) ? r.fabric : null;
+  const fabric = typeof r.fabric === 'string' && (MATERIALS as readonly string[]).includes(r.fabric) ? r.fabric : null;
   return { fabric, text: typeof r.text === 'string' ? r.text : '' };
 }
 

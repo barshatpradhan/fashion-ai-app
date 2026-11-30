@@ -2,7 +2,7 @@
  * What `npm run kb:review` re-checks on the STORED row before publishing it. Import accepts drafts that
  * are still incomplete (e.g. a history row with one source); publishing needs everything.
  */
-import { NAMED_STYLES, FABRICS, GARMENT_TYPES } from '@/lib/domain/vocabulary';
+import { NAMED_STYLES, MATERIALS, GARMENT_TYPES } from '@/lib/domain/vocabulary';
 import { DIFFICULTIES, sourceSites, sourcesShapeError, tagErrors, type Source } from '@/lib/kb/tables';
 import type { KbEntry } from '@/lib/domain/types';
 
@@ -30,7 +30,7 @@ export function reviewBlocker(e: KbEntry | null): string | null {
       if (!e.difficulty || !(DIFFICULTIES as readonly string[]).includes(e.difficulty)) problems.push('recipe needs a difficulty');
       break;
     case 'fabric':
-      if (!e.fabric || !(FABRICS as readonly string[]).includes(e.fabric)) problems.push(`fabric "${e.fabric ?? ''}" is not one of FABRICS`);
+      if (!e.fabric || !(MATERIALS as readonly string[]).includes(e.fabric)) problems.push(`fabric "${e.fabric ?? ''}" is not one of FABRICS`);
       break;
     case 'garment':
       if (!e.garmentType || !(GARMENT_TYPES as readonly string[]).includes(e.garmentType)) {

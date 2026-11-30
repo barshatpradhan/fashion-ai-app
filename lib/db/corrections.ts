@@ -8,7 +8,7 @@ import {
 import { confirmedFromCorrections, hasFabricCorrection, type CorrectionRow } from '@/lib/domain/corrections';
 import { matchEntries } from '@/lib/domain/matching';
 import { redactMatch, type PublicMatch } from '@/lib/domain/redact';
-import { FABRICS } from '@/lib/domain/vocabulary';
+import { MATERIALS } from '@/lib/domain/vocabulary';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { KbEntry, Confirmed, MatchResult } from '@/lib/domain/types';
 
@@ -67,7 +67,7 @@ export async function runCorrect(userId: string, input: unknown, repo: Correctio
   const field = b.field;
   const value = lc(b.value);
   if (!value) return bad();
-  if (field === 'fabric' && !(FABRICS as readonly string[]).includes(value)) return bad();
+  if (field === 'fabric' && !(MATERIALS as readonly string[]).includes(value)) return bad();
   if (field === 'named_style' && typeof b.accept !== 'boolean') return bad();
   // Garment type is free text from the Result screen's edit control: keep it short.
   if (field === 'garment_type' && value.length > MAX_GARMENT_TYPE) return bad();
