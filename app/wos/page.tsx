@@ -31,7 +31,7 @@ async function postOutfits(body: Record<string, unknown>) {
   return { status: res.status, json };
 }
 
-export default function LooksPage() {
+export default function WosPage() {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [looks, setLooks] = useState<Look[]>([]);
   const [occasion, setOccasion] = useState('');
@@ -98,7 +98,7 @@ export default function LooksPage() {
     <main className={ui.page}>
       <div className={ui.headRow}>
         <div className={ui.head}>
-          <p className={ui.eyebrow}>Looks</p>
+          <p className={ui.eyebrow}>WOS</p>
           <h1 className={ui.title}>Style me</h1>
         </div>
         {allowance ? <AllowanceBadge allowance={allowance} unit="look" /> : null}

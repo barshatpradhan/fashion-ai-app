@@ -17,7 +17,7 @@ describe('Home', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Scan a garment' }).getAttribute('href')).toBe('/scan');
     expect(screen.getByRole('link', { name: /closet/i }).getAttribute('href')).toBe('/closet');
-    expect(screen.getByRole('link', { name: /looks/i }).getAttribute('href')).toBe('/looks');
+    expect(screen.getByRole('link', { name: /looks/i }).getAttribute('href')).toBe('/wos');
   });
 
   it('has a How it works section with Scan, Learn and Remake steps, numbered like the ring', () => {

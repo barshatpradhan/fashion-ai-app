@@ -7,7 +7,7 @@ import { join } from 'node:path';
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a>,
 }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/looks', useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/wos', useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 
 import { SiteNav, activeTab, showScanCta } from '@/components/SiteNav';
 
