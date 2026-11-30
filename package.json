@@ -12,6 +12,7 @@
     "kb:review": "tsx --env-file=.env --conditions=react-server scripts/review-kb.ts",
     "seed:demo": "tsx --env-file=.env --conditions=react-server scripts/seed-demo.ts",
     "prescan": "tsx --env-file=.env --conditions=react-server scripts/prescan.ts",
+    "screens:mobile": "tsx --env-file=.env --conditions=react-server scripts/screenshots.ts",
     "ai:smoke": "tsx --env-file=.env --conditions=react-server scripts/ai-smoke.ts",
     "ai:compare": "tsx --env-file=.env --conditions=react-server scripts/ai-compare.ts",
     "move:ai-images": "tsx --env-file=.env --conditions=react-server scripts/move-ai-images.ts",
@@ -40,6 +41,7 @@
     "@types/react-dom": "^19.3.0",
     "csv-parse": "^7.0.3",
     "jsdom": "^29.1.1",
+    "playwright": "^1.65.1",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^5.1.1"

@@ -23,3 +23,6 @@ next-env.d.ts
 
 # Local AI test photos (product photos; not ours to publish)
 /tests/fixtures/ai/
+
+# Generated mobile screenshots (npm run screens:mobile)
+/docs/screenshots/
