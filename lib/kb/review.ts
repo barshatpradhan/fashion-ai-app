@@ -3,6 +3,7 @@
  * are still incomplete (e.g. a history row with one source); publishing needs everything.
  */
 import { NAMED_STYLES, MATERIALS, GARMENT_TYPES } from '@/lib/domain/vocabulary';
+import { isFabric, isFibre } from '@/lib/domain/material';
 import { DIFFICULTIES, sourceSites, sourcesShapeError, tagErrors, type Source } from '@/lib/kb/tables';
 import type { KbEntry } from '@/lib/domain/types';
 
@@ -29,9 +30,22 @@ export function reviewBlocker(e: KbEntry | null): string | null {
       if (!e.steps?.length) problems.push('recipe has no steps');
       if (!e.difficulty || !(DIFFICULTIES as readonly string[]).includes(e.difficulty)) problems.push('recipe needs a difficulty');
       break;
-    case 'fabric':
-      if (!e.fabric || !(MATERIALS as readonly string[]).includes(e.fabric)) problems.push(`fabric "${e.fabric ?? ''}" is not one of FABRICS`);
+    case 'fabric': {
+      if (!e.fabric || !(MATERIALS as readonly string[]).includes(e.fabric)) {
+        problems.push(`fabric "${e.fabric ?? ''}" is not one of FABRICS or FIBRES`);
+      } else if ((e.materialKind === 'fabric' && !isFabric(e.fabric)) || (e.materialKind === 'fibre' && !isFibre(e.fabric))) {
+        problems.push(`"${e.fabric}" is not a ${e.materialKind}`);
+      }
+      if (e.history) {
+        const sources = (e.historySources ?? []) as Source[];
+        const shape = sourcesShapeError(sources);
+        if (shape) problems.push(shape);
+        else if (sources.length < 2 || sourceSites(sources) < 2) {
+          problems.push('profile history needs at least two independent sources (two different sites); add one or remove the history');
+        }
+      }
       break;
+    }
     case 'garment':
       if (!e.garmentType || !(GARMENT_TYPES as readonly string[]).includes(e.garmentType)) {
         problems.push(`garment type "${e.garmentType ?? ''}" is not in the vocabulary`);

@@ -68,3 +68,18 @@ export function splitRecipes<T extends { id: string }>(recipes: T[], freeRecipeI
   const free = recipes.find((r) => r.id === freeRecipeId) ?? null;
   return { free, others: recipes.filter((r) => r !== free) };
 }
+
+/**
+ * The profile for this fabric and for this fibre, each matched by its own word (kb_fabrics.fabric), never by a
+ * shared tag: a denim profile tagged "cotton" is not the cotton profile.
+ */
+export function materialNotes(
+  notes: KbEntry[], material: { fabric: string | null; fibre: string | null },
+): { fabric: KbEntry | null; fibre: KbEntry | null } {
+  const own = (word: string | null) => {
+    if (!word) return null;
+    const w = word.trim().toLowerCase();
+    return notes.find((n) => (n.fabric ?? n.tags[0] ?? '').toLowerCase() === w) ?? null;
+  };
+  return { fabric: own(material.fabric), fibre: own(material.fibre) };
+}

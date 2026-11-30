@@ -55,6 +55,11 @@ export type KbEntry = {
   care?: string;
   sewingTips?: string;
   cuttingTips?: string;
+  /** Profile (kb_fabrics, 0015): fabric or fibre, how it is made, sourced history; `recognise` is shared with garments. */
+  materialKind?: 'fabric' | 'fibre';
+  made?: string;
+  history?: string;
+  historySources?: { citation: string; url: string; accessed: string }[];
   // garment (kb_garments)
   garmentType?: string;
   parts?: string[];

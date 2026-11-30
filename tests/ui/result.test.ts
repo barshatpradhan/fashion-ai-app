@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { firstSentence, fabricChoices, humanize, safeHex, safeUrl, featureLabels, verifiedHistory, splitRecipes, fabricNoteFor } from '@/lib/ui/result';
+import { firstSentence, fabricChoices, humanize, safeHex, safeUrl, featureLabels, verifiedHistory, splitRecipes, fabricNoteFor, materialNotes } from '@/lib/ui/result';
 import { messageForError, MESSAGES } from '@/lib/ui/messages';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { KbEntry } from '@/lib/domain/types';
@@ -92,5 +92,18 @@ describe('messageForError', () => {
     for (const code of ['not_found', 'concurrent_spend', 'premium_required', 'no_uploads', 'no_looks', 'invalid_style']) {
       expect(messageForError(code)).not.toBe(MESSAGES.uploadFailed);
     }
+  });
+});
+
+describe('materialNotes', () => {
+  const note = (fabric: string, tags: string[]) => ({ id: `f-${fabric}`, kind: 'fabric' as const, title: fabric, body: '', tags, status: 'reviewed' as const, fabric });
+  const notes = [note('denim', ['denim', 'cotton']), note('cotton', ['cotton'])];
+  it('the fabric profile and the fibre profile, matched by their own word (not a shared tag)', () => {
+    const r = materialNotes(notes, { fabric: 'denim', fibre: 'cotton' });
+    expect(r.fabric?.id).toBe('f-denim');
+    expect(r.fibre?.id).toBe('f-cotton');
+  });
+  it('null for a missing side', () => {
+    expect(materialNotes(notes, { fabric: null, fibre: 'wool' })).toEqual({ fabric: null, fibre: null });
   });
 });

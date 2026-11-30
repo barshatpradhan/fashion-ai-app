@@ -6,7 +6,7 @@
  * Lists in CSV cells are `|`-separated. Every row is imported as a draft; only `kb:review` publishes it.
  */
 import { parse } from 'csv-parse/sync';
-import { NAMED_STYLES, GENERIC_TAGS, MATERIALS, GARMENT_TYPES } from '@/lib/domain/vocabulary';
+import { NAMED_STYLES, GENERIC_TAGS, MATERIALS, GARMENT_TYPES, FIBRES, FABRICS } from '@/lib/domain/vocabulary';
 import type { KbKind } from '@/lib/domain/types';
 
 export const RESULT_MAX = 400;
@@ -15,6 +15,9 @@ export const DIFFICULTIES = ['beginner', 'intermediate', 'advanced'] as const;
 const named = new Set<string>(NAMED_STYLES);
 const vocab = new Set<string>([...NAMED_STYLES, ...GENERIC_TAGS]);
 const fabrics = new Set<string>(MATERIALS);
+const fibreSet = new Set<string>(FIBRES);
+const fabricSet = new Set<string>(FABRICS);
+export const MATERIAL_KINDS = ['fabric', 'fibre'] as const;
 const garmentTypes = new Set<string>(GARMENT_TYPES);
 
 export type CsvRow = Record<string, string>;
@@ -144,20 +147,43 @@ const history: TableDef = {
 // ------------------------------------------------------------------ fabrics
 const fabricsTable: TableDef = {
   kind: 'fabric', table: 'kb_fabrics', file: 'fabrics.csv', uniqueBy: 'fabric',
-  columns: ['id', 'title', 'fabric', 'tags', 'body', 'care', 'sewing_tips', 'cutting_tips'],
+  // One profile per fabric (FABRICS) or fibre (FIBRES). material_kind may be left blank: it is then taken from
+  // the list the word is in. History is optional, but needs sources (two sites to publish: kb:review).
+  columns: ['id', 'title', 'fabric', 'material_kind', 'tags', 'body', 'made', 'recognise', 'care', 'sewing_tips', 'cutting_tips',
+    'history', 'history_sources'],
   validate(row) {
     const tags = splitList(row.tags);
     const errors = common(row, 'fabric', tags);
-    if (!fabrics.has(row.fabric.trim())) errors.push(`fabric "${row.fabric}" is not one of FABRICS`);
-    else if (tags[0] !== row.fabric.trim()) errors.push('the first tag must be the fabric itself');
+    const word = row.fabric.trim();
+    const kind = (row.material_kind ?? '').trim();
+    if (!fabrics.has(word)) errors.push(`fabric "${row.fabric}" is not one of FABRICS or FIBRES`);
+    else if (tags[0] !== word) errors.push('the first tag must be the fabric itself');
+    if (kind && !(MATERIAL_KINDS as readonly string[]).includes(kind)) errors.push(`material_kind must be one of ${MATERIAL_KINDS.join('|')}`);
+    else if (kind === 'fabric' && fabrics.has(word) && !fabricSet.has(word)) errors.push(`"${word}" is a fibre, not one of FABRICS`);
+    else if (kind === 'fibre' && fabrics.has(word) && !fibreSet.has(word)) errors.push(`"${word}" is a fabric, not one of FIBRES`);
+    const history = (row.history ?? '').trim();
+    const rawSources = (row.history_sources ?? '').trim();
+    if (rawSources) {
+      const parsed = parseSources(rawSources);
+      if ('error' in parsed) errors.push(`history_sources: ${parsed.error}`);
+      else if (!history) errors.push('history_sources given without history');
+    }
+    if (history && !rawSources) errors.push('history needs history_sources');
     return errors;
   },
   toPayload(row, position) {
+    const word = row.fabric.trim();
+    const kind = (row.material_kind ?? '').trim() || (fibreSet.has(word) ? 'fibre' : 'fabric');
+    const parsed = parseSources(row.history_sources ?? '');
+    const sources = 'sources' in parsed && parsed.sources.length ? parsed.sources : null;
     return {
       slug: row.id.trim(), kind: 'fabric', title: row.title.trim(), tags: splitList(row.tags), position,
+      // Every column is always sent (null when empty): kb_import compares whole rows, so an unchanged
+      // reviewed row must look identical to keep its review.
       detail: {
-        fabric: row.fabric.trim(), body: bodyOf(row.body), care: text(row.care),
-        sewing_tips: text(row.sewing_tips), cutting_tips: text(row.cutting_tips),
+        fabric: word, material_kind: kind, body: bodyOf(row.body), made: text(row.made), recognise: text(row.recognise),
+        care: text(row.care), sewing_tips: text(row.sewing_tips), cutting_tips: text(row.cutting_tips),
+        history: text(row.history), history_sources: sources,
       },
     };
   },

@@ -82,7 +82,7 @@ describe('payloads', () => {
     const cols: Record<string, string[]> = {
       redesign: ['body', 'difficulty', 'time_estimate', 'tools', 'steps', 'result', 'garment_types', 'skills'],
       history: ['named_style', 'body', 'era', 'sources'],
-      fabric: ['fabric', 'body', 'care', 'sewing_tips', 'cutting_tips'],
+      fabric: ['fabric', 'material_kind', 'body', 'made', 'recognise', 'care', 'sewing_tips', 'cutting_tips', 'history', 'history_sources'],
       garment: ['garment_type', 'body', 'parts', 'construction', 'recognise', 'remakes_well', 'common_fabrics'],
     };
     for (const p of toPayloads(files({ redesign: [recipe()], history: [hist()], fabric: [fab()], garment: [gar()] }))) {
@@ -145,5 +145,48 @@ describe('kb:review', () => {
     expect(reviewBlocker({ ...entry('redesign', recipe()), steps: [] })).toMatch(/steps/);
     expect(reviewBlocker({ ...entry('redesign', recipe()), difficulty: undefined })).toMatch(/difficulty/);
     expect(reviewBlocker(null)).toBe('unknown slug');
+  });
+});
+
+describe('fabric and fibre profiles', () => {
+  const ONE = JSON.stringify([{ citation: 'Wiki', url: 'https://en.wikipedia.org/wiki/Denim', accessed: '2026-11-30' }]);
+  const denim = (o: Partial<CsvRow> = {}) => fab({ id: 'f-denim', title: 'Denim', fabric: 'denim', tags: 'denim|jeans', material_kind: 'fabric',
+    made: 'A twill.', recognise: 'Diagonal ribs.', ...o });
+
+  it('a fibre profile and a fabric profile validate', () => {
+    expect(v('fabric', fab({ material_kind: 'fibre' }))).toBe('');
+    expect(v('fabric', denim())).toBe('');
+  });
+  it('material_kind must match the list the word is in', () => {
+    expect(v('fabric', fab({ material_kind: 'fabric' }))).toMatch(/linen.*FABRICS/);
+    expect(v('fabric', denim({ material_kind: 'fibre' }))).toMatch(/denim.*FIBRES/);
+    expect(v('fabric', denim({ material_kind: 'yarn' }))).toMatch(/material_kind/);
+  });
+  it('a blank material_kind is taken from the list the word is in (old rows stay valid)', () => {
+    const [linen, d] = toPayloads(files({ fabric: [fab(), denim({ material_kind: '' })] }));
+    expect(linen.detail.material_kind).toBe('fibre');
+    expect(d.detail.material_kind).toBe('fabric');
+  });
+  it('every new column is always sent, null when empty (kb_import compares whole rows)', () => {
+    const [p] = toPayloads(files({ fabric: [fab()] }));
+    expect(p.detail).toMatchObject({ made: null, recognise: null, history: null, history_sources: null });
+  });
+  it('history needs sources to import; sources without history are refused', () => {
+    expect(v('fabric', denim({ history: 'Woven in Nîmes.' }))).toMatch(/history_sources/);
+    expect(v('fabric', denim({ history_sources: ONE }))).toMatch(/history/);
+    expect(v('fabric', denim({ history: 'H', history_sources: 'nope' }))).toMatch(/JSON/);
+  });
+  it('history with one source imports as a draft but kb:review refuses it; two sites publish', () => {
+    const row = denim({ history: 'H', history_sources: ONE });
+    expect(v('fabric', row)).toBe('');
+    const entry = (r: CsvRow) => payloadToEntry(toPayloads(files({ fabric: [r] }))[0], 'draft');
+    expect(reviewBlocker(entry(row))).toMatch(/two independent sources/);
+    expect(reviewBlocker(entry(denim({ history: 'H', history_sources: SRC2 })))).toBeNull();
+    expect(reviewBlocker(entry(denim()))).toBeNull();
+  });
+  it('the stored entry carries the profile', () => {
+    const e = payloadToEntry(toPayloads(files({ fabric: [denim({ history: 'H', history_sources: SRC2 })] }))[0], 'reviewed');
+    expect(e).toMatchObject({ fabric: 'denim', materialKind: 'fabric', made: 'A twill.', recognise: 'Diagonal ribs.', history: 'H' });
+    expect(e.historySources).toHaveLength(2);
   });
 });

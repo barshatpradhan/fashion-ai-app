@@ -27,7 +27,11 @@ function fromDetail(kind: KbKind, d: Detail | null): Partial<KbEntry> {
     case 'history':
       return { namedStyle: str(d.named_style), era: str(d.era), sources: (list(d.sources) as Source[] | undefined) };
     case 'fabric':
-      return { fabric: str(d.fabric), care: str(d.care), sewingTips: str(d.sewing_tips), cuttingTips: str(d.cutting_tips) };
+      return {
+        fabric: str(d.fabric), care: str(d.care), sewingTips: str(d.sewing_tips), cuttingTips: str(d.cutting_tips),
+        materialKind: d.material_kind === 'fibre' ? 'fibre' : 'fabric', made: str(d.made), recognise: str(d.recognise),
+        history: str(d.history), historySources: Array.isArray(d.history_sources) ? (d.history_sources as Source[]) : undefined,
+      };
     case 'garment':
       return {
         garmentType: str(d.garment_type), parts: list(d.parts), construction: str(d.construction), recognise: str(d.recognise),

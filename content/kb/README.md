@@ -8,7 +8,7 @@ It is split into four files, one per database table (`supabase/migrations/0013_k
 | --- | --- | --- |
 | `recipes.csv` | `kb_recipes` | redesign recipe |
 | `history.csv` | `kb_history` | Named Style (exactly one each) |
-| `fabrics.csv` | `kb_fabrics` | fabric in `FABRICS` (exactly one each) |
+| `fabrics.csv` | `kb_fabrics` | fabric in `FABRICS` or fibre in `FIBRES` (exactly one each) |
 | `garments.csv` | `kb_garments` | garment type in the vocabulary (exactly one each) |
 
 All four share `kb_items` (id, slug, kind, title, tags, review status), so an `id` must be unique across all four files.
@@ -64,10 +64,25 @@ Lists inside a cell are `|`-separated. Tags are lowercase and must come from `li
 
 ## fabrics.csv
 
-`id,title,fabric,tags,body,care,sewing_tips,cutting_tips`
+`id,title,fabric,material_kind,tags,body,made,recognise,care,sewing_tips,cutting_tips,history,history_sources`
 
-- `fabric` must be one of `FABRICS`, with exactly one row per fabric, and it must be the first tag.
+One profile per fabric (`FABRICS`: how cloth is made, such as denim or jersey) **and** per fibre (`FIBRES`: what it
+is made of, such as cotton or wool). The result page shows the fabric's profile and the fibre's.
+
+| Column | Meaning |
+|---|---|
+| `fabric` | The fabric or fibre word, exactly as in the vocabulary. One row per word, and it must be the first tag. |
+| `material_kind` | `fabric` or `fibre`. Blank means "the list the word is in". |
+| `body` | What it is, in one or two plain sentences. |
+| `made` | How it is made: the weave or knit, or how the fibre is produced. |
+| `recognise` | How to recognise it by eye and hand. |
+| `care`, `sewing_tips`, `cutting_tips` | Practical notes. |
+| `history` | Optional short history, original wording. Leave blank rather than guess. |
+| `history_sources` | Required when `history` is filled in: a JSON list like `sources` in history.csv. |
+
 - The other tags (usually garment types) help match the note to a scan.
+- **To publish (`kb:review`):** a profile with history needs at least two independent sources (two different sites).
+  A profile without history publishes without sources; the history section is simply not shown.
 
 ## garments.csv
 
@@ -80,7 +95,7 @@ Lists inside a cell are `|`-separated. Tags are lowercase and must come from `li
 | `construction` | Required: how the garment is built. |
 | `recognise` | Plain text. |
 | `remakes_well` | Plain text. |
-| `common_fabrics` | List of `FABRICS` values. |
+| `common_fabrics` | List of `FABRICS` or `FIBRES` values. |
 
 Where garment knowledge is used:
 - **The result page** shows a short "About this garment" note (parts and construction) for the scanned type.
