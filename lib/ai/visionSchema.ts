@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NAMED_STYLES, GENERIC_TAGS } from '@/lib/domain/vocabulary';
+import { NAMED_STYLES, GENERIC_TAGS, FIBRES, FABRICS } from '@/lib/domain/vocabulary';
 
 export class VisionParseError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
@@ -19,6 +19,9 @@ type Category = (typeof CATEGORIES)[number];
 
 const namedStyleSet = new Set<string>(NAMED_STYLES);
 const tagSet = new Set<string>([...NAMED_STYLES, ...GENERIC_TAGS]);
+const fibreSet = new Set<string>(FIBRES);
+/** Longest free-text fabric name kept from an off-list reading. */
+const SEEN_AS_MAX = 40;
 
 // ---- Lenient coercion: models drift on case, nulls and nesting; a first live scan must not fail on that.
 
@@ -97,6 +100,20 @@ export const visionSchema = z
         alternatives: stringList.parse(f.alternatives).map(lc),
       };
     }),
+    // Absent on scans stored before 2026-11-30 (one word held fibre or fabric; see lib/domain/material.ts).
+    fibre_guess: z.unknown().optional().transform((v) => {
+      if (v === undefined) return undefined;
+      const f = isObj(v) ? v : {};
+      const value = typeof f.value === 'string' ? lc(f.value) : '';
+      return {
+        value: fibreSet.has(value) ? value : '',
+        confidence: confidence.parse(f.confidence),
+        alternatives: stringList.parse(f.alternatives).map(lc).filter((a) => fibreSet.has(a)),
+      };
+    }),
+    // The AI's own name for a fabric that is not on the list; '' when it is.
+    fabric_seen_as: z.unknown().optional().transform((v) =>
+      v === undefined ? undefined : typeof v === 'string' ? lc(v).slice(0, SEEN_AS_MAX) : ''),
     condition_notes: text,
     visible_techniques: stringList,
     tags: z.unknown().transform((v) => {
@@ -123,7 +140,13 @@ export const visionSchema = z
   })
   .strip();
 
-export type VisionResult = Omit<z.infer<typeof visionSchema>, 'named_styles' | 'image_quality'> & {
+export type FibreGuess = { value: string; confidence: number; alternatives: string[] };
+
+export type VisionResult = Omit<z.infer<typeof visionSchema>, 'named_styles' | 'image_quality' | 'fibre_guess' | 'fabric_seen_as'> & {
+  /** Set on scans from 2026-11-30; value '' when the AI's fibre was not on the list. */
+  fibre_guess?: FibreGuess;
+  /** The AI's own name for an off-list fabric ('' when on the list); absent on older scans. */
+  fabric_seen_as?: string;
   named_styles: { style: (typeof NAMED_STYLES)[number]; confidence: number }[];
   /** Always set by parseVision; absent on scans stored before the field existed (read as clear). */
   image_quality?: ImageQuality;
@@ -146,12 +169,22 @@ export const VISION_RESPONSE_SCHEMA = {
     fabric_guess: {
       type: 'object',
       properties: {
-        value: { type: 'string' },
+        value: { type: 'string', enum: [...FABRICS] },
         confidence: { type: 'number', minimum: 0, maximum: 1 },
         alternatives: { type: 'array', items: { type: 'string' } },
       },
       required: ['value', 'confidence', 'alternatives'],
     },
+    fibre_guess: {
+      type: 'object',
+      properties: {
+        value: { type: 'string', enum: [...FIBRES] },
+        confidence: { type: 'number', minimum: 0, maximum: 1 },
+        alternatives: { type: 'array', items: { type: 'string', enum: [...FIBRES] } },
+      },
+      required: ['value', 'confidence', 'alternatives'],
+    },
+    fabric_seen_as: { type: 'string' },
     condition_notes: { type: 'string' },
     visible_techniques: { type: 'array', items: { type: 'string' } },
     tags: { type: 'array', items: { type: 'string', enum: [...tagSet] } },
@@ -166,7 +199,7 @@ export const VISION_RESPONSE_SCHEMA = {
   },
   required: [
     'is_garment', 'image_quality', 'garment_type', 'category', 'parts', 'pattern', 'colors', 'fabric_guess',
-    'condition_notes', 'visible_techniques', 'tags', 'named_styles',
+    'fibre_guess', 'fabric_seen_as', 'condition_notes', 'visible_techniques', 'tags', 'named_styles',
   ],
 } as const;
 
