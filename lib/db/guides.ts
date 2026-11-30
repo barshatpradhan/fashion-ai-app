@@ -42,7 +42,7 @@ export interface GuideRepo extends CorrectionRepo {
 
 export type GuideDeps = {
   repo: GuideRepo;
-  write: (v: VisionResult, recipe: KbEntry, history: KbEntry[]) => Promise<GuideBody>;
+  write: (v: VisionResult, recipe: KbEntry, history: KbEntry[], garment: KbEntry | null) => Promise<GuideBody>;
   generateImage: (v: VisionResult, recipe: KbEntry, photo: Uint8Array | null) => Promise<Uint8Array>;
   imageProvider: string;
   /** The image model that runs for this provider, with or without the scan photo (recorded in ai_outputs). */
@@ -62,7 +62,7 @@ export type GuideResult =
   | Fail;
 export type RenderResult = { status: 200; body: { imageUrl: string } } | Fail;
 
-type Resolved = { scanId: string; vision: VisionResult; recipe: KbEntry; history: KbEntry[]; demo: boolean; stateKey: string; garmentType: string; fabric: string };
+type Resolved = { scanId: string; vision: VisionResult; recipe: KbEntry; history: KbEntry[]; garment: KbEntry | null; demo: boolean; stateKey: string; garmentType: string; fabric: string };
 
 /** Short hash of the effective corrected state; versions demo cache keys so a cached fallback never answers for another state. */
 export function stateKeyOf(c: Confirmed): string {
@@ -88,7 +88,7 @@ export async function resolveGuide(userId: string, input: unknown, repo: Correct
   const [access, demo] = await Promise.all([hasFullRecipeAccess(repo, userId), repo.isDemo(userId)]);
   if (recipe.id !== match.freeRecipeId && !access) return fail(402, GUIDE_ERRORS.premiumRequired);
   return {
-    scanId: b.scanId, vision: state.scan.vision, recipe, history: match.history, demo, stateKey: stateKeyOf(state.confirmed),
+    scanId: b.scanId, vision: state.scan.vision, recipe, history: match.history, garment: match.garmentNote, demo, stateKey: stateKeyOf(state.confirmed),
     garmentType: state.confirmed.garmentType ?? state.scan.vision.garment_type,
     fabric: state.confirmed.fabric ?? state.scan.fabricFinal ?? state.scan.vision.fabric_guess.value,
   };
@@ -123,7 +123,7 @@ export async function runGuide(userId: string, input: unknown, deps: GuideDeps):
     try {
       body = await deps.guard(
         `guide:${r.scanId}:${r.recipe.id}:${r.stateKey}`,
-        () => deps.write(correctedVision(r), r.recipe, r.history),
+        () => deps.write(correctedVision(r), r.recipe, r.history, r.garment),
         { timeoutMs: deps.timeoutMs, demo: r.demo },
       );
     } catch (err) {

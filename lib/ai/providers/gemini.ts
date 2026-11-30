@@ -54,8 +54,8 @@ export const geminiProvider: AiProvider = {
     });
     return finishCareLabel(jsonOrBad(res.text, 'Care label'));
   },
-  async writeGuide(v, recipe, history) {
-    return finishGuide(await jsonCall(guidePrompt(v, recipe, history), 'Guide'), history);
+  async writeGuide(v, recipe, history, garment = null) {
+    return finishGuide(await jsonCall(guidePrompt(v, recipe, history, garment), 'Guide'), history);
   },
   styleLooks: (closet, profile, occasion) => jsonCall(stylePrompt(closet, profile, occasion), 'Looks'),
   conceptImage: (v, recipe, photo) => image(v, recipe, photo),

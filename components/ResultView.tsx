@@ -179,6 +179,13 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
         ) : (
           <p className={ui.empty}>No verified history for this piece yet.</p>
         )}
+        {match.garmentNote?.construction ? (
+          <p className={s.fabricNote}>
+            <strong>About this garment.</strong>{' '}
+            {match.garmentNote.parts?.length ? `Its main parts: ${match.garmentNote.parts.join(', ')}. ` : ''}
+            {firstSentence(match.garmentNote.construction)}
+          </p>
+        ) : null}
         {fabricNote ? (
           <p className={s.fabricNote}>
             <strong>About {fabric}.</strong> {firstSentence(fabricNote.body)}

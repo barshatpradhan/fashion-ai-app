@@ -8,6 +8,11 @@ export const NAMED_STYLES = [
   'ikat',
   'houndstooth',
   'peter-pan-collar',
+  // Added 2026-11-30 with sourced history rows (content/kb/history.csv); each source was opened and checked.
+  'seersucker',
+  'fair-isle',
+  'aran',
+  'toile-de-jouy',
 ] as const satisfies readonly string[];
 
 export const FABRICS = [
@@ -16,11 +21,11 @@ export const FABRICS = [
   'knit', 'velvet', 'corduroy', 'fleece', 'jersey', 'tweed',
 ] as const satisfies readonly string[];
 
-const GARMENT_TYPES = [
+export const GARMENT_TYPES = [
   'shirt', 'button-down', 't-shirt', 'blouse', 'sweater', 'cardigan', 'hoodie',
   'tank-top', 'jacket', 'blazer', 'coat', 'vest', 'dress', 'skirt', 'pants',
   'jeans', 'shorts', 'jumpsuit', 'scarf', 'bag', 'belt', 'hat',
-] as const;
+] as const satisfies readonly string[];
 
 const PATTERNS = ['stripes', 'checks', 'plaid', 'floral', 'solid', 'polka-dot', 'graphic', 'animal-print'] as const;
 

@@ -1,0 +1,43 @@
+/**
+ * What `npm run kb:review` re-checks on the STORED row before publishing it. Import accepts drafts that
+ * are still incomplete (e.g. a history row with one source); publishing needs everything.
+ */
+import { NAMED_STYLES, FABRICS, GARMENT_TYPES } from '@/lib/domain/vocabulary';
+import { DIFFICULTIES, sourceSites, sourcesShapeError, tagErrors, type Source } from '@/lib/kb/tables';
+import type { KbEntry } from '@/lib/domain/types';
+
+/** Why this entry may not be marked reviewed, or null if it may. */
+export function reviewBlocker(e: KbEntry | null): string | null {
+  if (!e) return 'unknown slug';
+  const problems = tagErrors(e.kind, e.tags);
+  switch (e.kind) {
+    case 'history': {
+      if (!e.namedStyle || !(NAMED_STYLES as readonly string[]).includes(e.namedStyle)) {
+        problems.push(`named style "${e.namedStyle ?? ''}" is not one of NAMED_STYLES`);
+      } else if (!e.tags.includes(e.namedStyle)) {
+        problems.push('history row must be tagged with its Named Style');
+      }
+      const sources = (e.sources ?? []) as Source[];
+      const shape = sourcesShapeError(sources);
+      if (shape) problems.push(shape);
+      else if (sources.length < 2 || sourceSites(sources) < 2) {
+        problems.push('history needs at least two independent sources (two different sites); add one or drop the entry');
+      }
+      break;
+    }
+    case 'redesign':
+      if (!e.steps?.length) problems.push('recipe has no steps');
+      if (!e.difficulty || !(DIFFICULTIES as readonly string[]).includes(e.difficulty)) problems.push('recipe needs a difficulty');
+      break;
+    case 'fabric':
+      if (!e.fabric || !(FABRICS as readonly string[]).includes(e.fabric)) problems.push(`fabric "${e.fabric ?? ''}" is not one of FABRICS`);
+      break;
+    case 'garment':
+      if (!e.garmentType || !(GARMENT_TYPES as readonly string[]).includes(e.garmentType)) {
+        problems.push(`garment type "${e.garmentType ?? ''}" is not in the vocabulary`);
+      }
+      if (!e.parts?.length || !e.construction) problems.push('garment knowledge needs its parts and construction notes');
+      break;
+  }
+  return problems.length ? problems.join('; ') : null;
+}

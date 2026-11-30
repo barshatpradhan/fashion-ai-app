@@ -2,7 +2,7 @@ import 'server-only';
 import { adminClient } from '@/lib/db/admin';
 import { VISION_EMBED, embeddedVision } from '@/lib/db/aiOutputs';
 import {
-  SCAN_ERRORS, FABRIC_CONFIRM_THRESHOLD, toMatchRows, toKbEntry, listCorrectionRows, hasFullRecipeAccess,
+  SCAN_ERRORS, FABRIC_CONFIRM_THRESHOLD, toMatchRows, loadReviewedKb, listCorrectionRows, hasFullRecipeAccess,
   loadIsDemo, loadIsPremium, type MatchRow,
 } from '@/lib/db/scans';
 import { confirmedFromCorrections, hasFabricCorrection, type CorrectionRow } from '@/lib/domain/corrections';
@@ -149,10 +149,6 @@ export function supabaseCorrectionRepo(): CorrectionRepo {
         .eq('scan_id', scanId);
       if (error) throw error;
     },
-    async loadReviewedEntries() {
-      const { data, error } = await db.from('kb_entries').select('*').eq('status', 'reviewed');
-      if (error) throw error;
-      return (data ?? []).map(toKbEntry);
-    },
+    loadReviewedEntries: () => loadReviewedKb(db),
   };
 }

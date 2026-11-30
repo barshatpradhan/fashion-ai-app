@@ -1,0 +1,366 @@
+{
+ "denim jacket": {
+  "history": [],
+  "recipes": [
+   "redesign-denim-jacket-cropped",
+   "redesign-denim-jacket-vest",
+   "redesign-denim-back-panel",
+   "redesign-denim-jacket-sashiko"
+  ],
+  "fabricNotes": [
+   "fabric-denim"
+  ],
+  "freeRecipeId": "redesign-denim-jacket-sashiko",
+  "styleQuestions": []
+ },
+ "button shirt": {
+  "history": [],
+  "recipes": [
+   "redesign-shirt-short-sleeve",
+   "redesign-shirt-knotted-hem",
+   "redesign-shirt-band-collar",
+   "redesign-shirt-cropped-boxy"
+  ],
+  "fabricNotes": [
+   "fabric-cotton"
+  ],
+  "freeRecipeId": "redesign-shirt-short-sleeve",
+  "styleQuestions": []
+ },
+ "striped oversized shirt": {
+  "history": [],
+  "recipes": [
+   "redesign-shirt-knotted-hem",
+   "redesign-shirt-cropped-boxy",
+   "redesign-shirt-short-sleeve",
+   "redesign-denim-jacket-sashiko"
+  ],
+  "fabricNotes": [
+   "fabric-cotton"
+  ],
+  "freeRecipeId": "redesign-shirt-knotted-hem",
+  "styleQuestions": []
+ },
+ "tee": {
+  "history": [],
+  "recipes": [
+   "redesign-tee-tote",
+   "redesign-tee-cropped",
+   "redesign-tee-tank",
+   "redesign-tee-applique"
+  ],
+  "fabricNotes": [
+   "fabric-cotton",
+   "fabric-knit"
+  ],
+  "freeRecipeId": "redesign-tee-tote",
+  "styleQuestions": []
+ },
+ "graphic tee": {
+  "history": [],
+  "recipes": [
+   "redesign-tee-tote",
+   "redesign-tee-tank",
+   "redesign-tee-applique",
+   "redesign-tee-cropped"
+  ],
+  "fabricNotes": [
+   "fabric-knit",
+   "fabric-cotton"
+  ],
+  "freeRecipeId": "redesign-tee-tote",
+  "styleQuestions": []
+ },
+ "knit sweater": {
+  "history": [],
+  "recipes": [
+   "redesign-sweater-darn",
+   "redesign-sweater-cardigan",
+   "redesign-sweater-cropped",
+   "redesign-sweater-felted-tote"
+  ],
+  "fabricNotes": [
+   "fabric-wool",
+   "fabric-knit"
+  ],
+  "freeRecipeId": "redesign-sweater-darn",
+  "styleQuestions": []
+ },
+ "cardigan": {
+  "history": [],
+  "recipes": [
+   "redesign-sweater-cardigan",
+   "redesign-sweater-darn",
+   "redesign-sweater-cropped",
+   "redesign-sweater-felted-tote"
+  ],
+  "fabricNotes": [
+   "fabric-wool",
+   "fabric-knit"
+  ],
+  "freeRecipeId": "redesign-sweater-darn",
+  "styleQuestions": []
+ },
+ "trousers": {
+  "history": [],
+  "recipes": [
+   "redesign-denim-jacket-sashiko",
+   "redesign-denim-back-panel",
+   "redesign-trousers-shorts",
+   "redesign-jeans-knee-patch"
+  ],
+  "fabricNotes": [
+   "fabric-cotton",
+   "fabric-denim"
+  ],
+  "freeRecipeId": "redesign-denim-jacket-sashiko",
+  "styleQuestions": []
+ },
+ "jeans": {
+  "history": [],
+  "recipes": [
+   "redesign-denim-jacket-sashiko",
+   "redesign-denim-back-panel",
+   "redesign-trousers-shorts",
+   "redesign-jeans-knee-patch"
+  ],
+  "fabricNotes": [
+   "fabric-denim"
+  ],
+  "freeRecipeId": "redesign-denim-jacket-sashiko",
+  "styleQuestions": []
+ },
+ "polyester blouse": {
+  "history": [],
+  "recipes": [],
+  "fabricNotes": [
+   "fabric-polyester"
+  ],
+  "freeRecipeId": null,
+  "styleQuestions": []
+ },
+ "silk dress (no recipes yet)": {
+  "history": [],
+  "recipes": [
+   "redesign-denim-jacket-vest",
+   "redesign-tee-tank"
+  ],
+  "fabricNotes": [],
+  "freeRecipeId": "redesign-denim-jacket-vest",
+  "styleQuestions": []
+ },
+ "unknown type, fabric only": {
+  "history": [],
+  "recipes": [],
+  "fabricNotes": [],
+  "freeRecipeId": null,
+  "styleQuestions": []
+ },
+ "accessory gets nothing": {
+  "history": [],
+  "recipes": [],
+  "fabricNotes": [],
+  "freeRecipeId": null,
+  "styleQuestions": []
+ },
+ "breton at 0.9 (history shown)": {
+  "history": [
+   "history-breton-stripe"
+  ],
+  "recipes": [
+   "redesign-shirt-knotted-hem",
+   "redesign-shirt-short-sleeve",
+   "redesign-denim-jacket-sashiko",
+   "redesign-denim-jacket-vest"
+  ],
+  "fabricNotes": [
+   "fabric-cotton"
+  ],
+  "freeRecipeId": "redesign-shirt-knotted-hem",
+  "styleQuestions": []
+ },
+ "breton at 0.8 (history shown)": {
+  "history": [
+   "history-breton-stripe"
+  ],
+  "recipes": [
+   "redesign-shirt-knotted-hem",
+   "redesign-denim-jacket-sashiko",
+   "redesign-denim-back-panel",
+   "redesign-shirt-cropped-boxy"
+  ],
+  "fabricNotes": [
+   "fabric-cotton"
+  ],
+  "freeRecipeId": "redesign-shirt-knotted-hem",
+  "styleQuestions": []
+ },
+ "tartan at 0.79 (asked)": {
+  "history": [],
+  "recipes": [
+   "redesign-sweater-darn",
+   "redesign-sweater-cardigan",
+   "redesign-sweater-cropped",
+   "redesign-sweater-felted-tote"
+  ],
+  "fabricNotes": [
+   "fabric-wool"
+  ],
+  "freeRecipeId": "redesign-sweater-darn",
+  "styleQuestions": [
+   {
+    "style": "tartan",
+    "confidence": 0.79
+   }
+  ]
+ },
+ "tartan at 0.5 (asked)": {
+  "history": [],
+  "recipes": [
+   "redesign-sweater-darn",
+   "redesign-sweater-cardigan",
+   "redesign-sweater-cropped",
+   "redesign-sweater-felted-tote"
+  ],
+  "fabricNotes": [
+   "fabric-wool"
+  ],
+  "freeRecipeId": "redesign-sweater-darn",
+  "styleQuestions": [
+   {
+    "style": "tartan",
+    "confidence": 0.5
+   }
+  ]
+ },
+ "tartan at 0.49 (ignored)": {
+  "history": [],
+  "recipes": [
+   "redesign-sweater-darn",
+   "redesign-sweater-cardigan",
+   "redesign-sweater-cropped",
+   "redesign-sweater-felted-tote"
+  ],
+  "fabricNotes": [
+   "fabric-wool"
+  ],
+  "freeRecipeId": "redesign-sweater-darn",
+  "styleQuestions": []
+ },
+ "tartan at 0.6 confirmed": {
+  "history": [
+   "history-tartan"
+  ],
+  "recipes": [
+   "redesign-sweater-darn",
+   "redesign-sweater-cardigan",
+   "redesign-sweater-cropped",
+   "redesign-sweater-felted-tote"
+  ],
+  "fabricNotes": [
+   "fabric-wool"
+  ],
+  "freeRecipeId": "redesign-sweater-darn",
+  "styleQuestions": []
+ },
+ "paisley at 0.95 rejected": {
+  "history": [],
+  "recipes": [
+   "redesign-shirt-knotted-hem",
+   "redesign-shirt-cropped-boxy",
+   "redesign-shirt-short-sleeve",
+   "redesign-denim-jacket-sashiko"
+  ],
+  "fabricNotes": [
+   "fabric-cotton"
+  ],
+  "freeRecipeId": "redesign-shirt-knotted-hem",
+  "styleQuestions": []
+ },
+ "two styles": {
+  "history": [
+   "history-paisley"
+  ],
+  "recipes": [
+   "redesign-shirt-knotted-hem",
+   "redesign-shirt-band-collar",
+   "redesign-shirt-cropped-boxy",
+   "redesign-shirt-short-sleeve"
+  ],
+  "fabricNotes": [
+   "fabric-cotton"
+  ],
+  "freeRecipeId": "redesign-shirt-knotted-hem",
+  "styleQuestions": [
+   {
+    "style": "ikat",
+    "confidence": 0.6
+   }
+  ]
+ },
+ "corrected fabric and type": {
+  "history": [],
+  "recipes": [
+   "redesign-denim-jacket-vest",
+   "redesign-denim-jacket-sashiko",
+   "redesign-denim-jacket-cropped",
+   "redesign-denim-back-panel"
+  ],
+  "fabricNotes": [
+   "fabric-denim"
+  ],
+  "freeRecipeId": "redesign-denim-jacket-sashiko",
+  "styleQuestions": []
+ },
+ "houndstooth blazer": {
+  "history": [
+   "history-houndstooth"
+  ],
+  "recipes": [
+   "redesign-sweater-cardigan",
+   "redesign-denim-jacket-cropped",
+   "redesign-sweater-darn",
+   "redesign-sweater-cropped"
+  ],
+  "fabricNotes": [
+   "fabric-wool"
+  ],
+  "freeRecipeId": "redesign-sweater-darn",
+  "styleQuestions": []
+ },
+ "peter pan collar blouse": {
+  "history": [
+   "history-peter-pan-collar"
+  ],
+  "recipes": [
+   "redesign-denim-jacket-sashiko",
+   "redesign-denim-back-panel",
+   "redesign-shirt-knotted-hem",
+   "redesign-shirt-band-collar"
+  ],
+  "fabricNotes": [
+   "fabric-cotton"
+  ],
+  "freeRecipeId": "redesign-denim-jacket-sashiko",
+  "styleQuestions": []
+ },
+ "kimono sleeve jacket": {
+  "history": [],
+  "recipes": [
+   "redesign-denim-jacket-sashiko",
+   "redesign-denim-jacket-cropped",
+   "redesign-denim-jacket-vest",
+   "redesign-denim-back-panel"
+  ],
+  "fabricNotes": [
+   "fabric-denim"
+  ],
+  "freeRecipeId": "redesign-denim-jacket-sashiko",
+  "styleQuestions": [
+   {
+    "style": "kimono-sleeve",
+    "confidence": 0.7
+   }
+  ]
+ }
+}

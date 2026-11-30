@@ -26,13 +26,22 @@ Return JSON with keys: is_garment (boolean), image_quality (clear|blurry|too_dar
 export const CARE_PROMPT = `Read the care label in this photo. Return JSON {"fabric": string|null, "text": string}.
 "text" is the label text exactly as printed. "fabric" is the main fabric, lowercase, chosen ONLY from: ${FABRICS.join(', ')}; use null if not stated or not in the list.`;
 
-export function guidePrompt(v: VisionResult, recipe: KbEntry, history: KbEntry[]): string {
+/**
+ * The guide is written ONLY from the entries given: the recipe, the verified history and, when there is a
+ * reviewed one for this garment type, the garment entry's parts and construction notes.
+ */
+export function guidePrompt(v: VisionResult, recipe: KbEntry, history: KbEntry[], garment: KbEntry | null = null): string {
+  const garmentLines = garment
+    ? `
+- You may use the garment entry's parts and construction notes to explain where to cut, unpick or sew.
+Garment entry: ${JSON.stringify({ type: garment.garmentType, parts: garment.parts ?? [], construction: garment.construction ?? '' })}`
+    : '';
   return `Write a short, friendly redesign guide for the garment below using ONLY the given entries.
 Rules:
 - Do not add any new facts beyond the entries provided.
 - Use plain language. No sewing jargon: explain any technique in everyday words.
 - Never mention stores, shopping, buying, or brands.
-- "historyRefs" must list only ids of the history entries below that you actually used.
+- "historyRefs" must list only ids of the history entries below that you actually used.${garmentLines}
 Garment: ${JSON.stringify({ type: v.garment_type, pattern: v.pattern, fabric: v.fabric_guess.value, colors: v.colors })}
 Recipe entry: ${JSON.stringify({ id: recipe.id, title: recipe.title, body: recipe.body, steps: recipe.steps, tools: recipe.tools })}
 History entries: ${JSON.stringify(history.map((h) => ({ id: h.id, title: h.title, body: h.body })))}

@@ -53,6 +53,17 @@ const free = (deps: GuideDeps) => runGuide(U, { scanId: SID, recipeId: 'r-free' 
 describe('runGuide', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it('gives the writer the reviewed garment entry for the scanned type, and null when there is none', async () => {
+    const shirt: KbEntry = { ...kb('g-shirt', 'garment', ['shirt']), garmentType: 'shirt', parts: ['collar'], construction: 'C' };
+    const withGarment = setup();
+    (withGarment.repo.loadReviewedEntries as ReturnType<typeof vi.fn>).mockResolvedValue([...ENTRIES, shirt]);
+    await free(withGarment.deps);
+    expect((withGarment.deps.write as ReturnType<typeof vi.fn>).mock.calls[0][3]).toMatchObject({ id: 'g-shirt' });
+    const without = setup();
+    await free(without.deps);
+    expect((without.deps.write as ReturnType<typeof vi.fn>).mock.calls[0][3]).toBeNull();
+  });
+
   it('free user gets 200 for the free recipe and 402 for another', async () => {
     const { deps } = setup();
     expect((await runGuide(U, { scanId: SID, recipeId: 'r-free' }, deps)).status).toBe(200);

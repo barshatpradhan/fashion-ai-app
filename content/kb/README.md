@@ -1,37 +1,109 @@
 # Knowledge-base content
 
-This is the team's curated, source-cited content. Every history claim in the app comes from here, and the app only ever shows rows a team member has marked `reviewed`.
+This is the team's curated content. Every history claim in the app comes from here, and the app only ever shows rows a team member has marked `reviewed`.
+
+It is split into four files, one per database table (`supabase/migrations/0013_kb_split.sql`):
+
+| File | Table | One row per |
+| --- | --- | --- |
+| `recipes.csv` | `kb_recipes` | redesign recipe |
+| `history.csv` | `kb_history` | Named Style (exactly one each) |
+| `fabrics.csv` | `kb_fabrics` | fabric in `FABRICS` (exactly one each) |
+| `garments.csv` | `kb_garments` | garment type in the vocabulary (exactly one each) |
+
+All four share `kb_items` (id, slug, kind, title, tags, review status), so an `id` must be unique across all four files.
 
 ## Editing
 
-Edit `entries.csv` in a spreadsheet or text editor, then import it. Re-importing matches rows by `id`. Unchanged rows are skipped, so reviewed rows stay reviewed. A new row is inserted as `draft`. A changed row is updated and reset to `draft` with `reviewed_by` cleared, so it needs review again. The import prints inserted / updated / unchanged counts. The whole file is validated first, and nothing is written if any row is invalid.
+1. Edit a file in a spreadsheet or text editor.
+2. Run `npm run kb:import`. It reads all four files and validates every row first. If any row in any file is invalid, it writes nothing.
+3. Re-importing matches rows by `id`, with these outcomes:
+   - **New row:** inserted as `draft`.
+   - **Changed row:** updated and reset to `draft` (reviewer cleared), so it needs review again.
+   - **Unchanged row:** left alone, so reviewed rows stay reviewed.
+   - **Recipe where only `result` changed:** keeps its review.
+4. The import prints inserted / updated / unchanged counts for each table.
+
+A row's position in its file is kept as `kb_items.position`. When two recipes match a scan equally well, the earlier one wins.
 
 Rows titled `[DEV] ...` are development placeholders, not real content. Do not review them.
 
-## Columns
+Lists inside a cell are `|`-separated. Tags are lowercase and must come from `lib/domain/vocabulary.ts`.
 
-`id,kind,title,body,tags,difficulty,tools,steps,sources,result`
+## recipes.csv
+
+`id,title,body,tags,difficulty,time_estimate,tools,steps,result,garment_types,skills`
 
 | Column | Format |
 | --- | --- |
-| `id` | Stable slug, unique in the file (stored as `slug`). |
-| `kind` | `history`, `redesign` or `fabric`. |
-| `title`, `body` | Plain text. |
-| `tags` | `|`-separated, lowercase, from the fixed vocabulary in `lib/domain/vocabulary.ts`. History tags must be Named Styles. |
-| `difficulty` | `beginner`, `intermediate` or `advanced`. Required for `redesign`. |
-| `tools` | `|`-separated list. |
-| `steps` | `|`-separated list. Required (non-empty) for `redesign`. |
-| `sources` | JSON array of `{"citation","url","accessed"}`. Required (non-empty) for `history`; `url` must be http(s). In CSV, double every `"` inside the field. |
-| `result` | Redesign: one or two sentences on what the finished piece looks like (shape only; the garment's own colours and print come from the user's photo). Briefs the Concept image and is never shown as a claim, so changing only this column keeps a reviewed row reviewed. Max 400 characters. |
+| `id` | Stable slug: lowercase words joined by hyphens. |
+| `title`, `body` | Plain text. No shopping, prices or brands. |
+| `tags` | Vocabulary tags. Matching ranks recipes by how many tags they share with the scan. |
+| `difficulty` | `beginner`, `intermediate` or `advanced`. Required. The free recipe is the best-matching beginner one. |
+| `time_estimate` | Plain text, e.g. `45 minutes`, `2-3 hours`. |
+| `tools` | List. Leave empty for no-sew recipes that need nothing. |
+| `steps` | List. Required. Each step should be one action a beginner can follow. |
+| `result` | One or two sentences on the finished **shape only**; colour and print come from the user's photo. Briefs the Concept image and is never shown as a claim. Max 400 characters. |
+| `garment_types` | List of vocabulary garment types the recipe applies to. |
+| `skills` | List, plain words (e.g. `hemming`). |
+
+## history.csv
+
+`id,title,named_style,era,body,sources`
+
+| Column | Format |
+| --- | --- |
+| `named_style` | One of `NAMED_STYLES`. Exactly one row per style. The row is tagged with it automatically. |
+| `era` | Plain text, e.g. `1760s to 1843`. |
+| `body` | Only claims the sources support. Original wording; quote nothing beyond a few words. |
+| `sources` | JSON array of `{"citation","url","accessed"}`. In CSV, double every `"` inside the field. |
+
+**Sources:**
+- **To import a draft:** at least one valid source.
+- **To publish (`kb:review`):** at least two independent sources, meaning two different sites (a museum, an encyclopedia or reputable fashion history), each with an `http(s)` url and an accessed date.
+
+## fabrics.csv
+
+`id,title,fabric,tags,body,care,sewing_tips,cutting_tips`
+
+- `fabric` must be one of `FABRICS`, with exactly one row per fabric, and it must be the first tag.
+- The other tags (usually garment types) help match the note to a scan.
+
+## garments.csv
+
+`id,title,garment_type,tags,body,parts,construction,recognise,remakes_well,common_fabrics`
+
+| Column | Format |
+| --- | --- |
+| `garment_type` | One of the vocabulary's garment types, with exactly one row per type, and the first tag. |
+| `parts` | List, required (e.g. `collar|yoke|cuffs`). |
+| `construction` | Required: how the garment is built. |
+| `recognise` | Plain text. |
+| `remakes_well` | Plain text. |
+| `common_fabrics` | List of `FABRICS` values. |
+
+Where garment knowledge is used:
+- **The result page** shows a short "About this garment" note (parts and construction) for the scanned type.
+- **The guide writer** may use the parts and construction notes alongside the recipe, and still adds no facts beyond the entries.
 
 ## Commands
 
 ```
-npm run kb:import                                  # upsert content/kb/entries.csv as drafts
-npm run kb:review -- <id> "<reviewer name>"        # mark one row reviewed
+npm run kb:import                                  # validate all four files, then upsert (drafts only)
+npm run kb:import -- --out payload.json            # validate and write the payload to a file; no database
+npm run kb:review -- <id> "<reviewer name>"        # mark one row reviewed (any kind)
 ```
 
-Both need the Supabase service credentials in the environment. `kb:review` re-validates the stored row: it refuses an unknown id, a history row without sources, a malformed source (needs citation, accessed date, http(s) url), and a history tag that is not a Named Style. Check each source link yourself before reviewing.
+`kb:import` and `kb:review` need the Supabase service credentials in the environment.
+
+Before marking a row reviewed, `kb:review` re-checks the stored row and refuses:
+- an unknown id;
+- tags outside the vocabulary;
+- a history row without its Named Style, or without two valid, independent sources;
+- a recipe without steps or a difficulty;
+- a fabric or garment row whose fabric or type is not in the vocabulary.
+
+Open each source link yourself and check it supports the claim before you review a row.
 
 ## Rule: unverifiable sources
 

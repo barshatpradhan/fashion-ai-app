@@ -11,7 +11,8 @@ export interface AiProvider {
   readonly name: Provider;
   analyzeImage(jpeg: Uint8Array): Promise<VisionResult>;
   readCareLabel(jpeg: Uint8Array): Promise<CareLabel>;
-  writeGuide(v: VisionResult, recipe: KbEntry, history: KbEntry[]): Promise<GuideBody>;
+  /** `garment`: the reviewed garment-knowledge entry for this type, if any (parts and construction only). */
+  writeGuide(v: VisionResult, recipe: KbEntry, history: KbEntry[], garment?: KbEntry | null): Promise<GuideBody>;
   /** Raw looks; the caller validates them against the closet (validateLooks). */
   styleLooks(closet: Garment[], profile: StyleProfile, occasion?: string): Promise<unknown>;
   /** Edit the user's photo into the Concept (keeps their fabric, colour and print). */
