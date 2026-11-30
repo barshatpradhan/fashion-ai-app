@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { serverClient } from '@/lib/db/server';
-import { SCAN_ERRORS } from '@/lib/db/scans';
+import { SCAN_ERRORS, isGuest } from '@/lib/db/scans';
 import { runCorrect, supabaseCorrectionRepo } from '@/lib/db/corrections';
 
 export async function POST(request: Request) {
@@ -8,6 +8,7 @@ export async function POST(request: Request) {
     const supabase = await serverClient();
     const { data } = await supabase.auth.getUser();
     if (!data?.user) return NextResponse.json({ error: SCAN_ERRORS.unauthorized }, { status: 401 });
+    if (isGuest(data.user)) return NextResponse.json({ error: SCAN_ERRORS.accountRequired }, { status: 403 });
 
     let input: unknown;
     try {

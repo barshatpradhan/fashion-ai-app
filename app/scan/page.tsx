@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browserClient, ensureSession } from '@/lib/db/browser';
 import { prepareImage, removeBackground, preloadBackgroundRemoval, UnsupportedImageError, TooLargeImageError } from '@/lib/image/prepare';
@@ -7,6 +8,7 @@ import { MESSAGES, messageForError, isExpectedOutcome } from '@/lib/ui/messages'
 import { ResultView, type AnalyzeResponse, type ScanSource } from '@/components/ResultView';
 import { ScanCapture } from '@/components/ScanCapture';
 import { loadRecentScans, supabaseRecentScans, type RecentScan } from '@/lib/ui/recentScans';
+import { savePendingScan, takePendingScan } from '@/lib/ui/pendingScan';
 import ui from '@/components/ui.module.css';
 import s from '@/components/result.module.css';
 import sc from '@/components/scan.module.css';
@@ -16,7 +18,11 @@ const BUCKET = 'garments';
 type Phase =
   | { kind: 'idle' }
   | { kind: 'working'; step: string }
-  | { kind: 'done'; result: AnalyzeResponse; heroSrc: string; isCutout: boolean; source: ScanSource };
+  | { kind: 'done'; result: AnalyzeResponse; heroSrc: string; isCutout: boolean; source: ScanSource }
+  | { kind: 'locked'; heroSrc: string; isCutout: boolean };
+
+/** A guest's upload: the photo is stored, but /api/analyze runs nothing until they have an account. */
+type Locked = { locked: true };
 
 class ApiError extends Error {}
 
@@ -37,9 +43,26 @@ export default function ScanPage() {
     }
   }, []);
 
-  // Anonymous start: no sign-up wall. Premium access is decided server-side (locked Recipes arrive redacted).
+  // Anonymous start: guests may upload a photo, but it is analysed only once they have an account.
+  // Back here after signing up, the photo they uploaded as a guest is scanned by itself (it is already theirs).
   useEffect(() => {
-    ensureSession().catch((err) => console.warn('session start failed', err));
+    (async () => {
+      await ensureSession();
+      const { data } = await browserClient().auth.getUser();
+      if (!data.user || data.user.is_anonymous) return;
+      const source = takePendingScan();
+      if (!source) return;
+      const signed = await browserClient().storage.from(BUCKET).createSignedUrl(source.cutoutPath, 60 * 60);
+      if (signed.error || !signed.data) return;
+      setPhase({ kind: 'working', step: 'Reading the garment' });
+      const result = await analyze(source);
+      if ('locked' in result) return setPhase({ kind: 'idle' });
+      setPhase({ kind: 'done', result, heroSrc: signed.data.signedUrl, isCutout: source.cutoutPath !== source.imagePath, source });
+    })().catch((err) => {
+      // A photo from another session (for example, logged in to a different account) is simply not scanned.
+      console.warn('opening the guest scan failed', err);
+      setPhase({ kind: 'idle' });
+    });
   }, []);
 
   // Fetch the background-removal model while the user picks a photo (skipped when the browser asks to save data).
@@ -79,13 +102,14 @@ export default function ScanPage() {
     setPhase({ kind: 'idle' });
   }
 
-  async function analyze(source: ScanSource): Promise<AnalyzeResponse> {
+  async function analyze(source: ScanSource): Promise<AnalyzeResponse | Locked> {
     const res = await fetch('/api/analyze', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(source),
     });
-    const json = (await res.json().catch(() => ({}))) as Partial<AnalyzeResponse> & { error?: string };
+    const json = (await res.json().catch(() => ({}))) as Partial<AnalyzeResponse> & { error?: string; accountRequired?: boolean };
+    if (res.status === 403 && json.error === 'account_required') return { locked: true };
     if (!res.ok || !json.scanId || !json.vision || !json.match) throw new ApiError(json.error ?? 'server_error');
     return json as AnalyzeResponse;
   }
@@ -98,6 +122,11 @@ export default function ScanPage() {
     try {
       setPhase({ kind: 'working', step: 'Opening your scan' });
       const result = await analyze(r.source);
+      if ('locked' in result) {
+        savePendingScan(r.source);
+        setPhase({ kind: 'locked', heroSrc: r.thumb, isCutout: r.isCutout });
+        return;
+      }
       setPhase({ kind: 'done', result, heroSrc: r.thumb, isCutout: r.isCutout, source: r.source });
       setPreview(null);
       window.scrollTo({ top: 0 });
@@ -144,7 +173,12 @@ export default function ScanPage() {
 
       const usedCutout = cutoutPath !== imagePath && cutout !== null;
       const heroSrc = setHero(usedCutout ? cutout : prepared.jpeg);
-      setPhase({ kind: 'done', result, heroSrc, isCutout: usedCutout, source });
+      if ('locked' in result) {
+        savePendingScan(source);
+        setPhase({ kind: 'locked', heroSrc, isCutout: usedCutout });
+      } else {
+        setPhase({ kind: 'done', result, heroSrc, isCutout: usedCutout, source });
+      }
       showPreview(null);
       window.scrollTo({ top: 0 });
     } catch (err) {
@@ -156,7 +190,41 @@ export default function ScanPage() {
 
   return (
     <main className={ui.page}>
-      {phase.kind === 'done' ? (
+      {phase.kind === 'locked' ? (
+        <section className={ui.cols} aria-labelledby="locked-title">
+          <div className={ui.colSide}>
+            <div className={ui.head}>
+              <p className={ui.eyebrow}>Photo saved</p>
+              <h1 id="locked-title" className={ui.title}>Create an account to scan it</h1>
+              <p className={ui.lede}>
+                Sign up free and we read this garment straight away: what it is, its fabric and story, and what
+                it could become. Your photo is saved and is scanned as soon as you sign up.
+              </p>
+            </div>
+            <p>
+              <Link className={ui.button} href="/signup?next=/scan">Create a free account</Link>
+            </p>
+            <p className={ui.hint}>
+              Already have an account? <Link href="/login?next=/scan">Log in</Link>, then upload the photo again.
+            </p>
+          </div>
+          <div className={ui.colWide}>
+            <div className={ui.panel}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a local blob or signed URL */}
+              <img
+                src={phase.heroSrc}
+                alt="Your garment"
+                style={{ display: 'block', width: '100%', maxHeight: '60vh', objectFit: 'contain' }}
+              />
+            </div>
+            <div className={s.again}>
+              <button type="button" className={`${ui.button} ${ui.ghost}`} onClick={() => { setPhase({ kind: 'idle' }); window.scrollTo({ top: 0 }); }}>
+                Scan another garment
+              </button>
+            </div>
+          </div>
+        </section>
+      ) : phase.kind === 'done' ? (
         <>
           <ResultView
             key={phase.result.scanId}

@@ -18,7 +18,7 @@ export default function SignUpCompletePage() {
       {done ? (
         <div className={a.notice} role="status">
           <strong>Your account is ready.</strong>
-          <p><Link className={a.link} href="/closet">Open your closet</Link></p>
+          <p><Link className={a.link} href="/scan">See your scan</Link> · <Link className={a.link} href="/closet">Open your closet</Link></p>
         </div>
       ) : (
         <>

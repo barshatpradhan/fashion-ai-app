@@ -15,6 +15,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const SCAN_ERRORS = {
   unauthorized: 'unauthorized',
+  accountRequired: 'account_required',
   badRequest: 'bad_request',
   imageNotFound: 'image_not_found',
   notAGarment: 'not_a_garment',
@@ -79,6 +80,9 @@ export type AnalyzeResult =
   | { status: 400 | 422 | 429 | 503; body: { error: string } };
 
 const fail = (status: 400 | 422 | 429 | 503, error: string): AnalyzeResult => ({ status, body: { error } });
+
+/** A guest is an anonymous session: they may upload a photo, but it is analysed only once they have an account. */
+export const isGuest = (user: { is_anonymous?: boolean } | null | undefined) => user?.is_anonymous === true;
 
 /**
  * Premium users see every Recipe in full; everyone else only the free one. Recipe access follows
