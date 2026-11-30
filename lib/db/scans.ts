@@ -224,6 +224,19 @@ export async function runAnalyze(userId: string, input: unknown, deps: AnalyzeDe
 }
 
 /** Reviewed knowledge-base entries from the split tables (0013), in their CSV order (ties in matching). */
+/** The daily cap counts scans plus care-label reads (ai_outputs kind care_label, 0015) since `since`. */
+export async function countDailyAiUse(db: SupabaseClient, userId: string, since: Date): Promise<number> {
+  const at = since.toISOString();
+  const [scans, labels] = await Promise.all([
+    db.from('scans').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', at),
+    db.from('ai_outputs').select('id', { count: 'exact', head: true })
+      .eq('user_id', userId).eq('kind', 'care_label').gte('created_at', at),
+  ]);
+  if (scans.error) throw scans.error;
+  if (labels.error) throw labels.error;
+  return (scans.count ?? 0) + (labels.count ?? 0);
+}
+
 export async function loadReviewedKb(db: SupabaseClient): Promise<KbEntry[]> {
   const { data, error } = await db.from('kb_items').select(KB_SELECT).eq('status', 'reviewed')
     .order('kind').order('position').order('slug');
@@ -273,10 +286,7 @@ export function supabaseScanRepo(): ScanRepo {
         : null;
     },
     async countSince(userId, since) {
-      const { count, error } = await db.from('scans').select('id', { count: 'exact', head: true })
-        .eq('user_id', userId).gte('created_at', since.toISOString());
-      if (error) throw error;
-      return count ?? 0;
+      return countDailyAiUse(db, userId, since);
     },
     async download(path) {
       const { data, error } = await db.storage.from(BUCKET).download(path);
