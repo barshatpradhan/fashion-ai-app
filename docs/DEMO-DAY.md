@@ -13,6 +13,8 @@ Plain-language guide for the presenter. Work top to bottom. Commands are run in 
    5. `supabase/migrations/0005_grants.sql` (gives the API roles table access; without it every request fails with "permission denied", code 42501. RLS still decides which rows each user sees.)
    6. `supabase/migrations/0006_garments_bucket_limits.sql` (caps photo uploads at 5 MB, JPEG/PNG only)
    7. `supabase/migrations/0007_profile_fields.sql` (account display name; written only through `/api/profile`)
+   8. `supabase/migrations/0008_kb_result.sql` (what a recipe's finished piece looks like)
+   9. `supabase/migrations/0009_profile_email_account_type.sql` (profile `email` copied from the login, and `account_type`: `real`, `guest` or `demo`)
 
    Either paste each file into the SQL editor and run it, or set `SUPABASE_DB_URL` in `.env` (Connect > Session pooler URI, with the database password) and run, for each file:
    `psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -1 -f supabase/migrations/<file>`
