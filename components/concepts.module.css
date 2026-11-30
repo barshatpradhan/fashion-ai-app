@@ -1,0 +1,153 @@
+/* Closet, "AI concepts": square cards of every Concept image, in three sections whose headings stick to the
+   top while their section scrolls. The page itself scrolls up and down as usual. */
+
+.gallery {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+}
+
+.section {
+  position: relative;
+}
+
+/* Sticks under the site header: 56px on phones, 72px from tablet. */
+.heading {
+  position: sticky;
+  top: 56px;
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) 0;
+  background: var(--white);
+  border-bottom: 1px solid var(--ice);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-lg);
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--slate);
+}
+
+.count {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+/* 2 columns on phones, 3 on tablet, 4 on desktop, 5 on wide screens. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  min-width: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: inherit;
+  text-decoration: none;
+}
+
+a.card:focus-visible {
+  outline: 2px solid var(--deep);
+  outline-offset: 3px;
+  border-radius: var(--radius);
+}
+
+.frame {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--surface-soft);
+  transition: transform var(--dur-fast) var(--ease-smooth);
+}
+
+.frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+
+a.card:hover .frame {
+  transform: translateY(-2px);
+}
+
+/* Always visible on every card. */
+.badge {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+}
+
+.title {
+  margin-top: var(--space-2);
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: var(--text-ui);
+  line-height: 1.3;
+  color: var(--slate);
+}
+
+.date {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.empty {
+  margin: 0;
+  font-size: var(--text-ui);
+  color: var(--muted);
+}
+
+@media (min-width: 768px) {
+  .heading {
+    top: 72px;
+  }
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-5) var(--space-4);
+  }
+}
+
+@media (min-width: 1200px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1400px) {
+  .grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame {
+    transition: none;
+  }
+  a.card:hover .frame {
+    transform: none;
+  }
+}

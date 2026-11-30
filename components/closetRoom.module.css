@@ -1,0 +1,632 @@
+/* Closet room: the user's own pieces in a small light room (reference: a virtual store tour, minus any
+   shopping). Walls and floor are planes in perspective. The sections stand side by side along the back wall
+   in one "world"; a camera transform on the world moves between them (--i of --n), and "All" pulls back to
+   show every section. Only transform and opacity animate, on one curve. */
+
+.view {
+  --room-h: 540px;
+  position: relative;
+  margin-top: var(--space-6);
+}
+
+/* ------------------------------------------------------------------ room */
+
+.room {
+  position: relative;
+  height: var(--room-h);
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, var(--surface-sunk) 0%, var(--surface-soft) 62%, var(--surface-sunk) 100%);
+  perspective: 1400px;
+  perspective-origin: 50% 40%;
+  /* One blending group, so a photo's white drops out against the walls. */
+  isolation: isolate;
+}
+
+/* The room's shell: side walls and floor, tilted into perspective. Decoration only. */
+.walls {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.wallLeft,
+.wallRight,
+.floor {
+  position: absolute;
+  display: block;
+}
+
+.wallLeft,
+.wallRight {
+  top: 0;
+  bottom: 0;
+  width: 46%;
+  background: linear-gradient(90deg, var(--surface-sunk), var(--surface-soft));
+}
+
+.wallLeft {
+  left: 0;
+  transform-origin: 0 50%;
+  transform: rotateY(76deg);
+}
+
+.wallRight {
+  right: 0;
+  transform-origin: 100% 50%;
+  transform: rotateY(-76deg) scaleX(-1);
+}
+
+.floor {
+  left: -10%;
+  right: -10%;
+  bottom: 0;
+  height: 60%;
+  transform-origin: 50% 100%;
+  transform: rotateX(78deg);
+  background: linear-gradient(180deg, var(--surface-sunk), var(--ice));
+}
+
+/* Every section side by side along the wall, each --sw% of the room wide (so a focused section shows the
+   edges of its neighbours, like walls of a real room). The camera slides to centre section --i, and "All"
+   pulls back until the whole wall fits. Percentages in translateX are of the world's own width (--span% of
+   the room), hence the division. */
+.world {
+  --sw: 64;
+  --span: calc(var(--n) * var(--sw));
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: flex;
+  width: calc(var(--span) * 1%);
+  transform-origin: 0 50%;
+  transform: translateX(calc((50 - var(--sw) / 2 - var(--i) * var(--sw)) / var(--span) * 100%));
+  transition: transform var(--dur-base) var(--ease-smooth), opacity var(--dur-fast) var(--ease-smooth);
+}
+
+/* "All": pull back so the whole wall fits (never closer than a section), centred, like standing at the door. */
+.room[data-view='all'] .world {
+  transform: translateX(calc(max(0, (100 - var(--span)) / 2) / var(--span) * 100%)) scale(min(1, calc(100 / var(--span))));
+}
+
+/* A piece is zoomed in: the room fades back. (Blur is set, not animated.) */
+.room[data-open] .world {
+  opacity: 0.25;
+  filter: blur(6px);
+}
+
+.section {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: var(--space-6) var(--space-5) var(--space-8);
+}
+
+.caption {
+  margin: var(--space-3) 0 0;
+  min-height: 1.4em;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------------ fixtures */
+
+.fixture {
+  position: relative;
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-width: 100%;
+}
+
+.spot {
+  position: relative;
+  flex: none;
+  display: flex;
+  justify-content: center;
+  mix-blend-mode: multiply;
+}
+
+.piece {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-smooth);
+}
+
+.piece:hover,
+.piece:focus-visible {
+  transform: translateY(-4px);
+}
+
+.piece:focus-visible {
+  outline: 2px solid var(--deep);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
+}
+
+.figure {
+  /* A box the size of the real garment at this fixture's scale (--k px per cm); the cut-out fits inside it,
+     so pieces keep realistic proportions to each other. */
+  --k: 2.6;
+  position: relative;
+  display: block;
+  flex: none;
+  width: calc(var(--w, 52) * var(--k) * 1px);
+  height: calc(var(--h, 70) * var(--k) * 1px);
+}
+
+.figure img {
+  /* Fill the real-size box, keeping the garment's own proportions: hanging pieces hang from the top. */
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 0;
+  user-select: none;
+}
+
+/* On the shelf and the shoe shelf, pieces sit on the board. */
+.shelf .figure img,
+.shoes .figure img {
+  object-position: 50% 100%;
+}
+
+.placeholder {
+  display: block;
+  width: 80%;
+  height: 80%;
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  border: 1px solid var(--ice);
+}
+
+/* A soft contact shadow under each piece. */
+.shadow {
+  display: block;
+  width: 70%;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 50%;
+  box-shadow: var(--shadow-floor);
+  pointer-events: none;
+}
+
+.flag {
+  position: absolute;
+  top: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.hook {
+  width: 30px;
+  height: 20px;
+  flex: none;
+  color: var(--rail-dark);
+}
+
+/* The rail: a long dark rod with round end caps; pieces hang front-facing, close together, and the rail
+   scrolls sideways with no visible scrollbar. */
+.rail {
+  gap: var(--space-2);
+  padding: 14px var(--space-4) 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+
+.rail::-webkit-scrollbar {
+  display: none;
+}
+
+.rail::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  left: var(--space-2);
+  right: var(--space-2);
+  min-width: calc(100% - var(--space-4));
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--slate);
+}
+
+.rail .spot {
+  scroll-snap-align: center;
+}
+
+.rail .figure {
+  margin-top: -6px;
+}
+
+/* The shelf: wooden-style cubbies, one accessory each (tokens only: soft surface, sunk well, hairline). */
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(3, 130px);
+  gap: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--ice);
+  box-shadow: var(--shadow-2);
+}
+
+.shelf .spot {
+  width: 130px;
+  height: 130px;
+  align-items: flex-end;
+  padding-bottom: var(--space-2);
+  background: var(--surface-soft);
+  border: 4px solid var(--ice);
+  box-shadow: inset 0 10px 18px -12px var(--mist);
+}
+
+.shelf .figure {
+  max-width: 104px;
+  max-height: 92px;
+}
+
+/* Shoes: a low metal shelf, two bars. */
+.shoes {
+  display: grid;
+  grid-template-columns: repeat(3, 130px);
+  row-gap: var(--space-5);
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.shoes .spot {
+  height: 96px;
+  align-items: flex-end;
+  border-bottom: 4px solid var(--mist);
+}
+
+.shoes .figure {
+  max-width: 112px;
+  max-height: 80px;
+}
+
+/* ------------------------------------------------------------------ menu */
+
+/* A pill menu fixed at the bottom centre while the room is in view; above the phone's tab bar. */
+.menuDock {
+  position: sticky;
+  bottom: var(--space-5);
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-4);
+  pointer-events: none;
+}
+
+.menu {
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  box-shadow: var(--shadow-2);
+  pointer-events: auto;
+}
+
+.menuItem {
+  min-height: 44px;
+  min-width: 64px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.menuItem:hover {
+  color: var(--slate);
+}
+
+.menuItem[aria-pressed='true'] {
+  background: var(--slate);
+  color: var(--white);
+}
+
+.menuItem:focus-visible {
+  outline: 2px solid var(--deep);
+  outline-offset: 3px;
+}
+
+/* ------------------------------------------------------------------ zoomed piece */
+
+/* Phone: stacked under the room, piece on top and its card below. */
+.zoom {
+  position: relative;
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-4);
+}
+
+.zoomStage {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.zoomFigure {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  mix-blend-mode: multiply;
+}
+
+.zoomFigure .hook {
+  width: 44px;
+  height: 28px;
+}
+
+.zoomFigure img {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  margin-top: -6px;
+  object-fit: contain;
+}
+
+.zoomFigure .placeholder {
+  width: 220px;
+  height: 280px;
+}
+
+.zoomFlag {
+  position: absolute;
+  top: 36px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.arrow {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--ice);
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--slate);
+  box-shadow: var(--shadow-1);
+  cursor: pointer;
+}
+
+.arrow:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.arrow:focus-visible,
+.close:focus-visible {
+  outline: 2px solid var(--deep);
+  outline-offset: 3px;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border-radius: var(--radius);
+  background: var(--white);
+  box-shadow: var(--shadow-2);
+}
+
+.close {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--slate);
+  cursor: pointer;
+}
+
+.place {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: var(--text-sm);
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.cardName {
+  margin: 0;
+  padding-right: var(--space-6);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-xl);
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--slate);
+}
+
+.meta {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.danger {
+  composes: choice from './ui.module.css';
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.dangerSolid {
+  composes: choice from './ui.module.css';
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--white);
+}
+
+.confirm {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--ice);
+}
+
+.confirm p {
+  margin: 0 0 var(--space-3);
+  color: var(--ink-soft);
+}
+
+/* ------------------------------------------------------------------ phone */
+
+@media (max-width: 767px) {
+  /* One section at a time, filling the width; "All" stacks them. No 3D room shell. */
+  .room {
+    height: auto;
+    min-height: 0;
+    perspective: none;
+    background: var(--surface-soft);
+  }
+  .walls {
+    display: none;
+  }
+  .world {
+    --sw: 100;
+    position: relative;
+    inset: auto;
+  }
+  .room[data-view='all'] .world {
+    flex-direction: column;
+    width: 100%;
+    transform: none;
+  }
+  .room[data-view='all'] .section + .section {
+    border-top: 1px solid var(--ice);
+  }
+  .section {
+    padding: var(--space-5) 0 var(--space-5);
+  }
+  .rail {
+    width: 100%;
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+  .figure {
+    --k: 1.6;
+  }
+  .shelf,
+  .shoes {
+    grid-template-columns: repeat(2, 120px);
+  }
+  .shelf .spot {
+    width: 120px;
+    height: 120px;
+  }
+  /* A zoomed piece takes the room's place, with room at the end so the menu never covers its card. */
+  .room[data-open] {
+    display: none;
+  }
+  .zoom {
+    margin-top: 0;
+    padding-bottom: var(--space-8);
+  }
+  /* While a piece is zoomed, the section menu steps aside so it never covers the card. */
+  .room[data-open] ~ .menuDock {
+    display: none;
+  }
+  /* Sit above the app's bottom tab bar (68px + the safe area), never over it. */
+  .menuDock {
+    bottom: calc(68px + env(safe-area-inset-bottom) + var(--space-3));
+  }
+  .menuItem {
+    min-width: 0;
+    padding: 0 var(--space-3);
+  }
+}
+
+/* ------------------------------------------------------------------ tablet and up */
+
+@media (min-width: 768px) {
+  /* The zoomed piece covers the room: the piece and its arrows on the left, the card on the right. */
+  .zoom {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: var(--room-h);
+    margin: 0;
+    grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+    align-items: center;
+    padding: var(--space-6);
+  }
+  .card {
+    max-width: 380px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .view {
+    --room-h: 580px;
+  }
+}
+
+/* ------------------------------------------------------------------ reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  /* Jump straight to the section: no camera move, no lift. */
+  .world,
+  .piece {
+    transition: none;
+  }
+  .piece:hover,
+  .piece:focus-visible {
+    transform: none;
+  }
+}
