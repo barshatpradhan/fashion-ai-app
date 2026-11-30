@@ -20,3 +20,6 @@ next-env.d.ts
 
 # Local test credentials (never commit)
 *.local.json
+
+# Local AI test photos (product photos; not ours to publish)
+/tests/fixtures/ai/

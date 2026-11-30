@@ -1,11 +1,11 @@
 import { GoogleGenAI } from '@google/genai';
-import { getEnvFor } from '@/lib/env';
+import { requireAiKey } from '@/lib/env';
 import { mapSdkError } from '@/lib/ai/errors';
 
 // Model names live in lib/ai/models.ts (switch with AI_PROFILE in .env).
 
 export function geminiClient(): GoogleGenAI {
-  return new GoogleGenAI({ apiKey: getEnvFor(['GEMINI_API_KEY']).GEMINI_API_KEY });
+  return new GoogleGenAI({ apiKey: requireAiKey('GEMINI_API_KEY') });
 }
 
 type GenerateParams = Parameters<GoogleGenAI['models']['generateContent']>[0];

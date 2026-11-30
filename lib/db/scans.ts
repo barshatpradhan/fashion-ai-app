@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { adminClient } from '@/lib/db/admin';
 import { getEnvFor } from '@/lib/env';
 import { analyzeImage } from '@/lib/ai/vision';
-import { aiModels } from '@/lib/ai/models';
+import { aiModels, jobModel, type Provider } from '@/lib/ai/models';
 import { withGuard } from '@/lib/ai/guard';
 import { AiRateLimitError, AiBadOutputError, AiTimeoutError } from '@/lib/ai/errors';
 import { matchEntries } from '@/lib/domain/matching';
@@ -44,7 +44,7 @@ const BUCKET = PHOTO_BUCKET;
 export type ScanRow = { id: string; vision: VisionResult; imagePath?: string | null; cutoutPath?: string | null };
 export type NewScan = {
   userId: string; imagePath: string; cutoutPath: string; imageHash: string; vision: VisionResult;
-  fabricFinal: string; fabricSource: 'vision'; modelName: string; modelVersion: string;
+  fabricFinal: string; fabricSource: 'vision'; provider: Provider; modelName: string; modelVersion: string;
 };
 export type MatchRow = { kbEntryId: string; score: number };
 
@@ -196,7 +196,8 @@ export async function runAnalyze(userId: string, input: unknown, deps: AnalyzeDe
   const newScan = (): NewScan => ({
     userId, imagePath, cutoutPath, imageHash: hash, vision,
     fabricFinal: vision.fabric_guess.value, fabricSource: 'vision',
-    modelName: aiModels().geminiVision, modelVersion: aiModels().profile,
+    // Whoever answered (AI_PROFILE): prod -> openai, dev -> gemini, with the model that read the photo.
+    provider: jobModel('vision').provider, modelName: jobModel('vision').model, modelVersion: aiModels().profile,
   });
   const rejected = rejectReason(vision);
   if (rejected) {
@@ -292,7 +293,7 @@ export function supabaseScanRepo(): ScanRepo {
       // One transaction: the scan row plus its AI reading in ai_outputs (see 0011_ai_outputs.sql).
       const { data, error } = await db.rpc('save_scan', {
         p_user: s.userId, p_image_path: s.imagePath, p_cutout_path: s.cutoutPath, p_image_hash: s.imageHash,
-        p_vision: s.vision, p_model: s.modelName, p_version: s.modelVersion,
+        p_vision: s.vision, p_provider: s.provider, p_model: s.modelName, p_version: s.modelVersion,
         p_fabric_final: s.fabricFinal, p_fabric_source: s.fabricSource,
       });
       if (error) throw error;

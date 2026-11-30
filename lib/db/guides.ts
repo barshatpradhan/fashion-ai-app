@@ -11,7 +11,7 @@ import { withGuard } from '@/lib/ai/guard';
 import { AiRateLimitError, AiBadOutputError, AiTimeoutError } from '@/lib/ai/errors';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { KbEntry, Confirmed } from '@/lib/domain/types';
-import { aiModels } from '@/lib/ai/models';
+import { aiModels, jobModel } from '@/lib/ai/models';
 import { AI_BUCKET, PHOTO_BUCKET, bucketFor, conceptPath } from '@/lib/db/buckets';
 import { GUIDE_EMBED, embeddedGuideText, embeddedConcept } from '@/lib/db/aiOutputs';
 
@@ -198,9 +198,10 @@ export function supabaseGuideRepo(): GuideRepo {
     ...base,
     getGuide: find,
     async saveGuide(scanId, kbEntryId, body) {
-      const m = aiModels();
+      // Whoever answers now (AI_PROFILE) is recorded with the text: prod -> openai, dev -> gemini.
+      const { provider, model } = jobModel('guide');
       const { error } = await db.rpc('save_guide_text', {
-        p_scan: scanId, p_kb: kbEntryId, p_body: body, p_provider: 'gemini', p_model: m.geminiText, p_version: m.profile,
+        p_scan: scanId, p_kb: kbEntryId, p_body: body, p_provider: provider, p_model: model, p_version: aiModels().profile,
       });
       if (error) throw error;
     },
@@ -230,15 +231,12 @@ export function supabaseGuideRepo(): GuideRepo {
 }
 
 export function defaultGuideDeps(): GuideDeps {
-  const e = getEnvFor(['IMAGE_PROVIDER', 'AI_TIMEOUT_MS', 'RENDER_TIMEOUT_MS']);
+  const e = getEnvFor(['AI_TIMEOUT_MS', 'RENDER_TIMEOUT_MS']);
   return {
     repo: supabaseGuideRepo(), write: writeGuide, generateImage: generateConceptImage,
-    imageProvider: e.IMAGE_PROVIDER,
-    imageModel: (withPhoto) => {
-      const m = aiModels();
-      if (e.IMAGE_PROVIDER === 'gemini') return m.geminiImage;
-      return withPhoto ? m.openaiImageEdit : m.openaiImageText;
-    },
+    // The profile's provider makes the Concept: recorded as "<provider>:<concept version>" with its model.
+    imageProvider: aiModels().provider,
+    imageModel: (withPhoto) => jobModel(withPhoto ? 'conceptEdit' : 'conceptText').model,
     timeoutMs: e.AI_TIMEOUT_MS, renderTimeoutMs: e.RENDER_TIMEOUT_MS, guard: withGuard,
   };
 }

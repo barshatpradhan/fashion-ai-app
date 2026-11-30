@@ -1,5 +1,6 @@
 import { adminClient } from '@/lib/db/admin';
 import { AiTimeoutError } from '@/lib/ai/errors';
+import { aiModels } from '@/lib/ai/models';
 
 /** Demo cache of JSON-serialisable results. Binary image caching is the routes' job. */
 export interface DemoCacheStore {
@@ -26,11 +27,16 @@ export function setDemoCacheStore(s: DemoCacheStore | null): void {
 }
 const cache = () => store ?? dbStore;
 
+/**
+ * Runs an AI call under a timeout; for the demo account, caches the answer and falls back to it on failure.
+ * Cache keys are prefixed with the provider, so dev (Gemini) and prod (OpenAI) answers never mix.
+ */
 export async function withGuard<T>(
-  key: string,
+  rawKey: string,
   fn: () => Promise<T>,
   opts: { timeoutMs: number; demo: boolean },
 ): Promise<T> {
+  const key = `${aiModels().provider}:${rawKey}`;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new AiTimeoutError()), opts.timeoutMs);

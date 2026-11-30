@@ -3,12 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const h = vi.hoisted(() => ({
   geminiGen: vi.fn(),
   openaiGen: vi.fn(),
-  env: {
-    GEMINI_API_KEY: 'g',
-    OPENAI_API_KEY: 'o',
-    IMAGE_PROVIDER: 'gemini' as 'gemini' | 'openai',
-    AI_TIMEOUT_MS: 20000,
-  },
+  env: { GEMINI_API_KEY: 'g', OPENAI_API_KEY: 'o', AI_TIMEOUT_MS: 20000 } as Record<string, string | number>,
 }));
 
 vi.mock('@google/genai', () => ({
@@ -21,10 +16,11 @@ vi.mock('openai', () => ({
     images = { generate: h.openaiGen };
   },
 }));
-vi.mock('@/lib/env', () => ({ getEnv: () => h.env, getEnvFor: () => h.env }));
+vi.mock('@/lib/env', () => ({ getEnv: () => h.env, getEnvFor: () => h.env, requireAiKey: (k: string) => h.env[k] }));
 vi.mock('@/lib/db/admin', () => ({ adminClient: vi.fn() }));
 
 import { analyzeImage } from '@/lib/ai/vision';
+import { PROFILES } from '@/lib/ai/models';
 import { writeGuide, styleLooks } from '@/lib/ai/writer';
 import { generateConceptImage } from '@/lib/ai/imageGen';
 import { withGuard, setDemoCacheStore, type DemoCacheStore } from '@/lib/ai/guard';
@@ -50,11 +46,15 @@ const recipe: KbEntry = { id: 'r1', kind: 'redesign', title: 'Crop it', body: 'b
 const hist: KbEntry = { id: 'h1', kind: 'history', title: 'Stripes', body: 'b', tags: [], status: 'reviewed' };
 const bytes = new Uint8Array([1, 2, 3]);
 
+const saved = { ...process.env };
+// These tests cover the Gemini (dev) paths; the OpenAI (prod) paths are in openaiProvider.test.ts.
+// gemini-3.5-flash is the Gemini model that accepts "thinking off"; flash-lite (the dev default) rejects it.
 beforeEach(() => {
   h.geminiGen.mockReset();
   h.openaiGen.mockReset();
-  h.env.IMAGE_PROVIDER = 'gemini';
+  process.env = { ...saved, AI_PROFILE: 'dev', GEMINI_VISION_MODEL: 'gemini-3.5-flash', GEMINI_TEXT_MODEL: 'gemini-3.5-flash' };
 });
+afterEach(() => { process.env = { ...saved }; });
 
 describe('analyzeImage', () => {
   it('parses valid JSON', async () => {
@@ -106,23 +106,22 @@ describe('text calls run without model thinking', () => {
 });
 
 describe('generateConceptImage', () => {
-  it('uses OpenAI and not Gemini when IMAGE_PROVIDER=openai', async () => {
-    h.env.IMAGE_PROVIDER = 'openai';
+  it('uses OpenAI and not Gemini when AI_PROFILE=prod', async () => {
+    process.env.AI_PROFILE = 'prod';
     h.openaiGen.mockResolvedValue({ data: [{ b64_json: Buffer.from(bytes).toString('base64') }] });
     const out = await generateConceptImage(vision, recipe);
     expect(h.openaiGen).toHaveBeenCalledTimes(1);
     expect(h.geminiGen).not.toHaveBeenCalled();
     expect(Array.from(out)).toEqual([1, 2, 3]);
   });
-  // Regression: OpenAI now answers "The model 'gpt-image-1' does not exist" (400). gpt-image-2 verified live
-  // (8.7 s); quality is pinned so "auto" cannot pick a slow high-quality render near the 50 s limit.
-  it('asks OpenAI for gpt-image-2 at medium quality', async () => {
-    h.env.IMAGE_PROVIDER = 'openai';
+  // Quality is pinned so "auto" cannot pick a slow high-quality render near the render time limit.
+  it('asks OpenAI for the prod text-to-image model at medium quality', async () => {
+    process.env.AI_PROFILE = 'prod';
     h.openaiGen.mockResolvedValue({ data: [{ b64_json: Buffer.from(bytes).toString('base64') }] });
     await generateConceptImage(vision, recipe);
-    expect(h.openaiGen.mock.calls[0][0]).toMatchObject({ model: 'gpt-image-2', quality: 'medium', size: '1024x1024' });
+    expect(h.openaiGen.mock.calls[0][0]).toMatchObject({ model: PROFILES.prod.openaiImageText, quality: 'medium', size: '1024x1024' });
   });
-  it('uses Gemini when IMAGE_PROVIDER=gemini', async () => {
+  it('uses Gemini when AI_PROFILE=dev', async () => {
     h.geminiGen.mockResolvedValue({
       candidates: [{ content: { parts: [{ inlineData: { data: Buffer.from(bytes).toString('base64') } }] } }],
     });
@@ -149,7 +148,7 @@ describe('withGuard', () => {
     const p = withGuard('k', slow, { timeoutMs: 20000, demo: true });
     await vi.advanceTimersByTimeAsync(20000);
     await expect(p).resolves.toEqual({ cached: true });
-    expect(store.get).toHaveBeenCalledWith('k');
+    expect(store.get).toHaveBeenCalledWith('gemini:k');
   });
   it('non-demo: rejects with AiTimeoutError', async () => {
     const slow = () => new Promise<unknown>((r) => setTimeout(() => r(1), 25000));
@@ -161,7 +160,7 @@ describe('withGuard', () => {
   });
   it('demo: writes successful results to the cache and leaves no timers', async () => {
     await expect(withGuard('k', async () => ({ ok: 1 }), { timeoutMs: 1000, demo: true })).resolves.toEqual({ ok: 1 });
-    expect(store.set).toHaveBeenCalledWith('k', { ok: 1 });
+    expect(store.set).toHaveBeenCalledWith('gemini:k', { ok: 1 });
     expect(vi.getTimerCount()).toBe(0);
   });
   it('demo: failure with no cache entry rethrows the original error', async () => {

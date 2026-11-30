@@ -67,9 +67,10 @@ create policy ai_images_objects_select on storage.objects
   using (bucket_id = 'ai-images' and (storage.foldername(name))[1] = auth.uid()::text and public.is_account());
 
 -- ------------------------------------------- writes (server only, atomic)
+-- p_provider is whoever read the photo: AI_PROFILE=prod -> 'openai', dev -> 'gemini'.
 create or replace function public.save_scan(
   p_user uuid, p_image_path text, p_cutout_path text, p_image_hash text, p_vision jsonb,
-  p_model text, p_version text, p_fabric_final text, p_fabric_source text
+  p_provider text, p_model text, p_version text, p_fabric_final text, p_fabric_source text
 ) returns uuid
 language plpgsql
 set search_path = public
@@ -80,7 +81,7 @@ begin
   values (p_user, p_image_path, p_cutout_path, p_image_hash, p_fabric_final, p_fabric_source)
   returning id into v_scan;
   insert into ai_outputs (user_id, scan_id, kind, provider, model, version, output)
-  values (p_user, v_scan, 'vision', 'gemini', p_model, p_version, p_vision)
+  values (p_user, v_scan, 'vision', p_provider, p_model, p_version, p_vision)
   returning id into v_out;
   update scans set vision_output_id = v_out where id = v_scan;
   return v_scan;
@@ -130,16 +131,19 @@ begin
 end;
 $$;
 
-revoke all on function public.save_scan(uuid, text, text, text, jsonb, text, text, text, text) from public, anon, authenticated;
+revoke all on function public.save_scan(uuid, text, text, text, jsonb, text, text, text, text, text) from public, anon, authenticated;
 revoke all on function public.save_guide_text(uuid, uuid, jsonb, text, text, text) from public, anon, authenticated;
 revoke all on function public.save_concept_image(uuid, uuid, text, text, text, text) from public, anon, authenticated;
-grant execute on function public.save_scan(uuid, text, text, text, jsonb, text, text, text, text) to service_role;
+grant execute on function public.save_scan(uuid, text, text, text, jsonb, text, text, text, text, text) to service_role;
 grant execute on function public.save_guide_text(uuid, uuid, jsonb, text, text, text) to service_role;
 grant execute on function public.save_concept_image(uuid, uuid, text, text, text, text) to service_role;
 
 -- ---------------------------------------------- backfill from old columns
 -- Idempotent: only rows not yet linked. 0012 runs it again (for anything the old app version wrote
--- meanwhile) before dropping the old columns.
+-- meanwhile) before dropping the old columns. Every scan and guide written before 0011 came from Gemini
+-- (the app version without AI_PROFILE providers), so 'gemini' is recorded for them; Concepts keep the
+-- provider stored in guides.image_provider. New rows record the real provider through save_scan,
+-- save_guide_text and save_concept_image.
 create or replace function public.backfill_ai_outputs() returns void
 language plpgsql
 set search_path = public
