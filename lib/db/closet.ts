@@ -9,8 +9,10 @@ import {
 } from '@/lib/db/credits';
 import { resolveGuide, isFail, supabaseGuideRepo, GUIDE_ERRORS } from '@/lib/db/guides';
 import { peek, displayTier as display } from '@/lib/domain/allowance';
-import { confirmedFromCorrections, type CorrectionRow } from '@/lib/domain/corrections';
-import { FABRICS, GENERIC_TAGS, NAMED_STYLES } from '@/lib/domain/vocabulary';
+import { type CorrectionRow } from '@/lib/domain/corrections';
+import { confirmedForScan } from '@/lib/domain/material';
+import { storedFibre } from '@/lib/db/corrections';
+import { GENERIC_TAGS, NAMED_STYLES } from '@/lib/domain/vocabulary';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 
 export const CLOSET_ERRORS = {
@@ -48,6 +50,8 @@ export const isUpcycledRow = (g: Pick<GarmentRow, 'sourceGarmentId' | 'recipeId'
 export type NewGarment = Omit<GarmentRow, 'id' | 'status' | 'createdAt'>;
 export type ClosetScan = {
   id: string; userId: string; vision: VisionResult; fabricFinal: string | null;
+  /** scans.fibre_final / fibre_source (0015); absent before then. */
+  fibreFinal?: string | null; fibreSource?: 'vision' | 'label' | 'user' | null;
   imagePath: string | null; cutoutPath: string | null;
 };
 
@@ -108,7 +112,8 @@ const fail = (status: Status, error: string, extra: Record<string, unknown> = {}
   ({ status, body: { error, ...extra } });
 const bad = () => fail(400, SCAN_ERRORS.badRequest);
 
-const VOCAB = new Set<string>([...GENERIC_TAGS, ...NAMED_STYLES, ...FABRICS].map((t) => t.toLowerCase()));
+// GENERIC_TAGS includes FIBRES and FABRICS.
+const VOCAB = new Set<string>([...GENERIC_TAGS, ...NAMED_STYLES].map((t) => t.toLowerCase()));
 
 /** Keep only fixed-vocabulary tags, lowercased, deduped, capped. Anything else (or a non-array) yields []. */
 export function filterTags(input: unknown): string[] {
@@ -130,14 +135,15 @@ const cleanName = (v: unknown, fallback: string) =>
   (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, MAX_NAME) : '') || fallback;
 const humanize = (s: string) => s.replace(/[-_]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 
-/** Tags a scan contributes: type, fabric, vision tags and accepted named styles (vocabulary only). */
+/** Tags a scan contributes: type, fabric, fibre, vision tags and accepted named styles (vocabulary only). */
 function scanTags(scan: ClosetScan, corrections: CorrectionRow[]): { tags: string[]; garmentType: string } {
-  const c = confirmedFromCorrections(corrections);
+  const c = confirmedForScan(corrections, { fibreFinal: scan.fibreFinal ?? null, fibreSource: scan.fibreSource ?? null });
   const garmentType = c.garmentType ?? scan.vision.garment_type;
   const fabric = c.fabric ?? scan.fabricFinal ?? scan.vision.fabric_guess.value;
+  const fibre = c.fibre ?? scan.fibreFinal ?? scan.vision.fibre_guess?.value ?? '';
   return {
     garmentType,
-    tags: filterTags([garmentType, fabric, scan.vision.pattern, ...scan.vision.tags, ...c.namedStyles]),
+    tags: filterTags([garmentType, fabric, fibre, scan.vision.pattern, ...scan.vision.tags, ...c.namedStyles]),
   };
 }
 
@@ -412,7 +418,7 @@ export function supabaseClosetRepo(): ClosetRepo {
   return {
     async loadScan(scanId) {
       const { data, error } = await db.from('scans')
-        .select(`id, user_id, fabric_final, image_path, cutout_path, ${VISION_EMBED}`).eq('id', scanId).maybeSingle();
+        .select(`id, user_id, fabric_final, fibre_final, fibre_source, image_path, cutout_path, ${VISION_EMBED}`).eq('id', scanId).maybeSingle();
       if (error) {
         if (isBadUuid(error)) return null;
         throw error;
@@ -422,6 +428,7 @@ export function supabaseClosetRepo(): ClosetRepo {
       return {
         id: data.id as string, userId: data.user_id as string, vision,
         fabricFinal: (data.fabric_final as string | null) ?? null,
+        ...(({ fibreFinal, fibreSource }) => ({ fibreFinal, fibreSource }))(storedFibre(data as Record<string, unknown>)),
         imagePath: (data.image_path as string | null) ?? null, cutoutPath: (data.cutout_path as string | null) ?? null,
       };
     },

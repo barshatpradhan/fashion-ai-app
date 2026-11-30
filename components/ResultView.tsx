@@ -13,7 +13,7 @@ import { StyleQuestion } from './StyleQuestion';
 import { UpgradeButton } from './UpgradeButton';
 import { LockedRecipeCard } from './LockedRecipeCard';
 import { AddToCloset } from './AddToCloset';
-import { EditGarment } from './EditGarment';
+import { EditGarment, type EditField } from './EditGarment';
 import ui from './ui.module.css';
 import s from './result.module.css';
 
@@ -32,7 +32,7 @@ export type ScanSource = { imagePath: string; cutoutPath: string; imageHash: str
 
 type Props = { result: AnalyzeResponse; heroSrc: string; isCutout: boolean; source?: ScanSource };
 
-type CorrectBody = { scanId: string; field: 'fabric' | 'garment_type' | 'named_style'; value: string; accept?: boolean };
+type CorrectBody = { scanId: string; field: 'fabric' | 'fibre' | 'garment_type' | 'named_style'; value: string; accept?: boolean };
 
 async function postCorrect(body: CorrectBody): Promise<{ match: PublicMatch; needsFabricConfirm: boolean }> {
   const res = await fetch('/api/correct', {
@@ -73,7 +73,7 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
     }
   }
 
-  async function editGarment(field: 'fabric' | 'garment_type', value: string): Promise<boolean> {
+  async function editGarment(field: EditField, value: string): Promise<boolean> {
     setBusy(true);
     setEditError(null);
     try {
@@ -81,7 +81,7 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
       setMatch(r.match);
       setNeedsConfirm(r.needsFabricConfirm);
       if (field === 'fabric') setFabric(value);
-      else setGarmentType(value);
+      else if (field === 'garment_type') setGarmentType(value);
       return true;
     } catch (err) {
       setEditError(messageForError((err as Error).message));

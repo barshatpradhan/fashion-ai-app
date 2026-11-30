@@ -8,7 +8,8 @@ import {
 import { confirmedFromCorrections, hasFabricCorrection, type CorrectionRow } from '@/lib/domain/corrections';
 import { matchEntries } from '@/lib/domain/matching';
 import { redactMatch, type PublicMatch } from '@/lib/domain/redact';
-import { MATERIALS } from '@/lib/domain/vocabulary';
+import { isFabric, isFibre, effectiveMaterial, confirmedForScan, type Material, type MaterialScan } from '@/lib/domain/material';
+import type { CompositionRow } from '@/lib/domain/careLabel';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { KbEntry, Confirmed, MatchResult } from '@/lib/domain/types';
 
@@ -16,7 +17,7 @@ export const CORRECT_ERRORS = { notFound: 'not_found', invalidStyle: 'invalid_st
 
 export { confirmedFromCorrections, type CorrectionRow };
 
-export type StoredScan = { id: string; userId: string; vision: VisionResult; fabricFinal: string | null };
+export type StoredScan = { id: string; userId: string; vision: VisionResult } & MaterialScan;
 
 export interface CorrectionRepo {
   loadScan(scanId: string): Promise<StoredScan | null>;
@@ -24,6 +25,8 @@ export interface CorrectionRepo {
   listCorrections(scanId: string): Promise<CorrectionRow[]>;
   insertCorrection(scanId: string, row: CorrectionRow): Promise<void>;
   setFabricFinal(scanId: string, fabric: string): Promise<void>;
+  /** Sets scans.fibre_final with fibre_source 'user'. */
+  setFibreFinal(scanId: string, fibre: string): Promise<void>;
   replaceMatches(scanId: string, rows: MatchRow[]): Promise<void>;
   outdateGuides(scanId: string): Promise<void>;
   loadReviewedEntries(): Promise<KbEntry[]>;
@@ -48,13 +51,13 @@ export async function loadScanState(repo: CorrectionRepo, scanId: string): Promi
   const corrections = await repo.listCorrections(scanId);
   return {
     scan, corrections,
-    confirmed: confirmedFromCorrections(corrections),
+    confirmed: confirmedForScan(corrections, scan),
     hasFabricCorrection: hasFabricCorrection(corrections),
   };
 }
 
 export type CorrectResult =
-  | { status: 200; body: { match: PublicMatch; needsFabricConfirm: boolean } }
+  | { status: 200; body: { match: PublicMatch; needsFabricConfirm: boolean; material: Material } }
   | { status: 400 | 404; body: { error: string } };
 
 const fail = (status: 400 | 404, error: string): CorrectResult => ({ status, body: { error } });
@@ -63,11 +66,12 @@ const bad = () => fail(400, SCAN_ERRORS.badRequest);
 export async function runCorrect(userId: string, input: unknown, repo: CorrectionRepo): Promise<CorrectResult> {
   const b = input as { scanId?: unknown; field?: unknown; value?: unknown; accept?: unknown } | null;
   if (!b || typeof b !== 'object' || typeof b.scanId !== 'string' || !b.scanId || typeof b.value !== 'string') return bad();
-  if (b.field !== 'fabric' && b.field !== 'garment_type' && b.field !== 'named_style') return bad();
+  if (b.field !== 'fabric' && b.field !== 'fibre' && b.field !== 'garment_type' && b.field !== 'named_style') return bad();
   const field = b.field;
   const value = lc(b.value);
   if (!value) return bad();
-  if (field === 'fabric' && !(MATERIALS as readonly string[]).includes(value)) return bad();
+  if (field === 'fabric' && !isFabric(value)) return bad();
+  if (field === 'fibre' && !isFibre(value)) return bad();
   if (field === 'named_style' && typeof b.accept !== 'boolean') return bad();
   // Garment type is free text from the Result screen's edit control: keep it short.
   if (field === 'garment_type' && value.length > MAX_GARMENT_TYPE) return bad();
@@ -86,14 +90,19 @@ export async function runCorrect(userId: string, input: unknown, repo: Correctio
     row = { field, aiValue: value, userValue: b.accept === true ? 'yes' : 'no' };
   } else if (field === 'fabric') {
     row = { field, aiValue: confirmed.fabric ?? scan.fabricFinal ?? scan.vision.fabric_guess.value, userValue: value };
+  } else if (field === 'fibre') {
+    row = { field, aiValue: effectiveMaterial(scan.vision, scan, confirmed).fibre, userValue: value };
   } else {
     row = { field, aiValue: confirmed.garmentType ?? scan.vision.garment_type, userValue: value };
   }
 
   await repo.insertCorrection(scan.id, row);
   if (field === 'fabric') await repo.setFabricFinal(scan.id, value);
+  if (field === 'fibre') await repo.setFibreFinal(scan.id, value);
 
-  const after = confirmedFromCorrections([...state.corrections, row]);
+  const scanAfter: StoredScan = field === 'fabric' ? { ...scan, fabricFinal: value }
+    : field === 'fibre' ? { ...scan, fibreFinal: value, fibreSource: 'user' } : scan;
+  const after = confirmedForScan([...state.corrections, row], scanAfter);
   const match = matchEntries(scan.vision, after, entries);
   await repo.replaceMatches(scan.id, toMatchRows(match));
   await repo.outdateGuides(scan.id);
@@ -101,14 +110,32 @@ export async function runCorrect(userId: string, input: unknown, repo: Correctio
   const needsFabricConfirm = state.hasFabricCorrection || field === 'fabric'
     ? false
     : scan.vision.fabric_guess.confidence < FABRIC_CONFIRM_THRESHOLD;
-  return { status: 200, body: { match: redactMatch(match, await hasFullRecipeAccess(repo, userId)), needsFabricConfirm } };
+  return {
+    status: 200,
+    body: {
+      match: redactMatch(match, await hasFullRecipeAccess(repo, userId)), needsFabricConfirm,
+      material: effectiveMaterial(scan.vision, scanAfter, after),
+    },
+  };
+}
+
+/** The fibre columns of a scans row (0015); label_composition is stored as { composition, text }. */
+export function storedFibre(row: Record<string, unknown>): Pick<MaterialScan, 'fibreFinal' | 'fibreSource' | 'labelComposition'> {
+  const src = row.fibre_source;
+  const label = row.label_composition as { composition?: unknown } | null | undefined;
+  return {
+    fibreFinal: typeof row.fibre_final === 'string' ? row.fibre_final : null,
+    fibreSource: src === 'vision' || src === 'label' || src === 'user' ? src : null,
+    labelComposition: Array.isArray(label?.composition) ? (label.composition as CompositionRow[]) : null,
+  };
 }
 
 export function supabaseCorrectionRepo(): CorrectionRepo {
   const db = adminClient();
   return {
     async loadScan(scanId) {
-      const { data, error } = await db.from('scans').select(`id, user_id, fabric_final, ${VISION_EMBED}`)
+      const { data, error } = await db.from('scans')
+        .select(`id, user_id, fabric_final, fibre_final, fibre_source, label_composition, ${VISION_EMBED}`)
         .eq('id', scanId).maybeSingle();
       if (error) {
         if (error.code === '22P02') return null; // malformed uuid
@@ -119,6 +146,7 @@ export function supabaseCorrectionRepo(): CorrectionRepo {
       return {
         id: data.id as string, userId: data.user_id as string,
         vision, fabricFinal: (data.fabric_final as string | null) ?? null,
+        ...storedFibre(data as Record<string, unknown>),
       };
     },
     listCorrections: (scanId) => listCorrectionRows(db, scanId),
@@ -132,6 +160,10 @@ export function supabaseCorrectionRepo(): CorrectionRepo {
     },
     async setFabricFinal(scanId, fabric) {
       const { error } = await db.from('scans').update({ fabric_final: fabric, fabric_source: 'user' }).eq('id', scanId);
+      if (error) throw error;
+    },
+    async setFibreFinal(scanId, fibre) {
+      const { error } = await db.from('scans').update({ fibre_final: fibre, fibre_source: 'user' }).eq('id', scanId);
       if (error) throw error;
     },
     async replaceMatches(scanId, rows) {

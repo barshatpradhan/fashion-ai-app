@@ -132,6 +132,18 @@ describe('save_scan', () => {
     expect(w.activity).toEqual([{ userId: U, kind: 'upload', garmentId: g.id }]);
   });
 
+  it('a saved piece is tagged with both its fabric and its fibre (a label or user fibre wins)', async () => {
+    const w = world();
+    w.addScan('scan-1', {
+      vision: vision({ fabric_guess: { value: 'chambray', confidence: 0.8, alternatives: [] }, fibre_guess: { value: 'cotton', confidence: 0.4, alternatives: [] } }),
+      fabricFinal: 'chambray', fibreFinal: 'linen', fibreSource: 'label',
+    });
+    await post(w, { action: 'save_scan', scanId: 'scan-1' });
+    const [g] = [...w.garments.values()];
+    expect(g.tags).toEqual(expect.arrayContaining(['chambray', 'linen']));
+    expect(g.tags).not.toContain('cotton');
+  });
+
   it('returns 402 no_uploads with nextCreditAt when the weekly pool is empty', async () => {
     const w = world({ profile: { upload: { freeUsed: 9, credits: 0, refillAt: null } } });
     w.addScan('scan-1');

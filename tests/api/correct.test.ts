@@ -10,7 +10,7 @@ const U = 'user-1';
 const SID = 'scan-1';
 const vision = (over: Partial<VisionResult> = {}): VisionResult => ({
   is_garment: true, garment_type: 'shirt', category: 'top', parts: {}, pattern: '', colors: [],
-  fabric_guess: { value: 'cotton', confidence: 0.5, alternatives: [] },
+  fabric_guess: { value: 'denim', confidence: 0.5, alternatives: [] },
   condition_notes: '', visible_techniques: [], tags: [],
   named_styles: [{ style: 'paisley', confidence: 0.6 }], ...over,
 });
@@ -19,21 +19,23 @@ const kb = (id: string, kind: KbEntry['kind'], tags: string[]): KbEntry => ({
 });
 const ENTRIES = [
   kb('h-paisley', 'history', ['paisley']),
-  kb('f-silk', 'fabric', ['silk']),
-  kb('f-cotton', 'fabric', ['cotton']),
+  kb('f-velvet', 'fabric', ['velvet']),
+  kb('f-denim', 'fabric', ['denim']),
   kb('r-shirt', 'redesign', ['shirt']),
 ];
 
-function setup(opts: { owner?: string; v?: VisionResult; rows?: CorrectionRow[]; missing?: boolean; premium?: boolean; demo?: boolean; entries?: KbEntry[] } = {}) {
+function setup(opts: { owner?: string; v?: VisionResult; rows?: CorrectionRow[]; missing?: boolean; premium?: boolean; demo?: boolean; entries?: KbEntry[]; fibre?: { value: string; source: 'vision' | 'label' | 'user' } } = {}) {
   const rows: CorrectionRow[] = [...(opts.rows ?? [])];
   const guides = [{ id: 'g1', outdated: false }, { id: 'g2', outdated: false }];
   const repo: CorrectionRepo = {
     loadScan: vi.fn(async () => opts.missing ? null : ({
-      id: SID, userId: opts.owner ?? U, vision: opts.v ?? vision(), fabricFinal: 'cotton',
+      id: SID, userId: opts.owner ?? U, vision: opts.v ?? vision(), fabricFinal: 'denim',
+      fibreFinal: opts.fibre?.value ?? null, fibreSource: opts.fibre?.source ?? null, labelComposition: null,
     })),
     listCorrections: vi.fn(async () => [...rows]),
     insertCorrection: vi.fn(async (_s, c) => { rows.push(c); }),
     setFabricFinal: vi.fn(async () => {}),
+    setFibreFinal: vi.fn(async () => {}),
     replaceMatches: vi.fn(async () => {}),
     outdateGuides: vi.fn(async () => { guides.forEach((g) => { g.outdated = true; }); }),
     loadReviewedEntries: vi.fn(async () => opts.entries ?? ENTRIES),
@@ -49,14 +51,14 @@ describe('runCorrect', () => {
 
   it('fabric correction is stored, updates scan, re-matches fabric notes, outdates guides', async () => {
     const s = setup();
-    const r = await runCorrect(U, { scanId: SID, field: 'fabric', value: 'Silk' }, s.repo);
+    const r = await runCorrect(U, { scanId: SID, field: 'fabric', value: 'Velvet' }, s.repo);
     expect(r.status).toBe(200);
     const b = r.body as { match: { fabricNotes: KbEntry[] }; needsFabricConfirm: boolean };
-    expect(ids(b.match.fabricNotes)).toEqual(['f-silk']);
+    expect(ids(b.match.fabricNotes)).toEqual(['f-velvet']);
     expect(b.needsFabricConfirm).toBe(false);
-    expect(s.repo.insertCorrection).toHaveBeenCalledWith(SID, expect.objectContaining({ field: 'fabric', aiValue: 'cotton', userValue: 'silk' }));
-    expect(s.repo.setFabricFinal).toHaveBeenCalledWith(SID, 'silk');
-    expect(s.repo.replaceMatches).toHaveBeenCalledWith(SID, expect.arrayContaining([expect.objectContaining({ kbEntryId: 'f-silk' })]));
+    expect(s.repo.insertCorrection).toHaveBeenCalledWith(SID, expect.objectContaining({ field: 'fabric', aiValue: 'denim', userValue: 'velvet' }));
+    expect(s.repo.setFabricFinal).toHaveBeenCalledWith(SID, 'velvet');
+    expect(s.repo.replaceMatches).toHaveBeenCalledWith(SID, expect.arrayContaining([expect.objectContaining({ kbEntryId: 'f-velvet' })]));
     expect(s.guides.every((g) => g.outdated)).toBe(true);
   });
 
@@ -81,17 +83,17 @@ describe('runCorrect', () => {
   it('re-match uses ALL stored corrections, not just the newest', async () => {
     const s = setup();
     await runCorrect(U, { scanId: SID, field: 'named_style', value: 'paisley', accept: true }, s.repo);
-    const r = await runCorrect(U, { scanId: SID, field: 'fabric', value: 'silk' }, s.repo);
+    const r = await runCorrect(U, { scanId: SID, field: 'fabric', value: 'velvet' }, s.repo);
     const m = (r.body as { match: { history: KbEntry[]; fabricNotes: KbEntry[] } }).match;
     expect(ids(m.history)).toEqual(['h-paisley']);
-    expect(ids(m.fabricNotes)).toEqual(['f-silk']);
+    expect(ids(m.fabricNotes)).toEqual(['f-velvet']);
   });
 
   it('a later fabric correction wins over an earlier one', async () => {
     const s = setup();
-    await runCorrect(U, { scanId: SID, field: 'fabric', value: 'silk' }, s.repo);
-    const r = await runCorrect(U, { scanId: SID, field: 'fabric', value: 'cotton' }, s.repo);
-    expect(ids((r.body as { match: { fabricNotes: KbEntry[] } }).match.fabricNotes)).toEqual(['f-cotton']);
+    await runCorrect(U, { scanId: SID, field: 'fabric', value: 'velvet' }, s.repo);
+    const r = await runCorrect(U, { scanId: SID, field: 'fabric', value: 'denim' }, s.repo);
+    expect(ids((r.body as { match: { fabricNotes: KbEntry[] } }).match.fabricNotes)).toEqual(['f-denim']);
   });
 
   it('garment_type is trimmed and lowercased; empty -> 400', async () => {
@@ -149,9 +151,9 @@ describe('runCorrect', () => {
 
   it('a scan owned by another user, or an unknown scan, is 404 with no writes', async () => {
     const s = setup({ owner: 'someone-else' });
-    expect(await runCorrect(U, { scanId: SID, field: 'fabric', value: 'silk' }, s.repo)).toEqual({ status: 404, body: { error: 'not_found' } });
+    expect(await runCorrect(U, { scanId: SID, field: 'fabric', value: 'velvet' }, s.repo)).toEqual({ status: 404, body: { error: 'not_found' } });
     const m = setup({ missing: true });
-    expect(await runCorrect(U, { scanId: SID, field: 'fabric', value: 'silk' }, m.repo)).toEqual({ status: 404, body: { error: 'not_found' } });
+    expect(await runCorrect(U, { scanId: SID, field: 'fabric', value: 'velvet' }, m.repo)).toEqual({ status: 404, body: { error: 'not_found' } });
     expect(s.repo.insertCorrection).not.toHaveBeenCalled();
     expect(s.repo.outdateGuides).not.toHaveBeenCalled();
   });
@@ -159,7 +161,7 @@ describe('runCorrect', () => {
   it('bad body -> 400', async () => {
     const s = setup();
     expect(await runCorrect(U, null, s.repo)).toEqual({ status: 400, body: { error: 'bad_request' } });
-    expect(await runCorrect(U, { field: 'fabric', value: 'silk' }, s.repo)).toEqual({ status: 400, body: { error: 'bad_request' } });
+    expect(await runCorrect(U, { field: 'fabric', value: 'velvet' }, s.repo)).toEqual({ status: 400, body: { error: 'bad_request' } });
   });
 });
 
@@ -193,7 +195,7 @@ describe('runCorrect recipe redaction', () => {
   });
   const entries = [recipe('r-free', 'beginner'), recipe('r-pro', 'advanced')];
   const call = async (opts: { premium?: boolean; demo?: boolean }) => {
-    const r = await runCorrect(U, { scanId: SID, field: 'fabric', value: 'silk' }, setup({ entries, ...opts }).repo);
+    const r = await runCorrect(U, { scanId: SID, field: 'fabric', value: 'velvet' }, setup({ entries, ...opts }).repo);
     return (r.body as { match: { freeRecipeId: string; recipes: Record<string, unknown>[] } }).match;
   };
 
@@ -224,9 +226,59 @@ describe('runCorrect recipe redaction', () => {
 
   it('persists the unredacted match regardless of access', async () => {
     const s = setup({ entries });
-    await runCorrect(U, { scanId: SID, field: 'fabric', value: 'silk' }, s.repo);
+    await runCorrect(U, { scanId: SID, field: 'fabric', value: 'velvet' }, s.repo);
     expect(s.repo.replaceMatches).toHaveBeenCalledWith(SID, expect.arrayContaining([
       expect.objectContaining({ kbEntryId: 'r-free' }), expect.objectContaining({ kbEntryId: 'r-pro' }),
     ]));
+  });
+});
+
+describe('runCorrect: fabric and fibre', () => {
+  beforeEach(() => vi.clearAllMocks());
+  const withFibre = vision({ fibre_guess: { value: 'cotton', confidence: 0.4, alternatives: [] } });
+  const nothingWritten = (repo: CorrectionRepo) => {
+    expect(repo.insertCorrection).not.toHaveBeenCalled();
+    expect(repo.setFabricFinal).not.toHaveBeenCalled();
+    expect(repo.setFibreFinal).not.toHaveBeenCalled();
+    expect(repo.replaceMatches).not.toHaveBeenCalled();
+  };
+
+  it('a fibre correction is stored against the current fibre and saved on the scan as the user fibre', async () => {
+    const s = setup({ v: withFibre });
+    const r = await runCorrect(U, { scanId: SID, field: 'fibre', value: 'Linen' }, s.repo);
+    expect(r.status).toBe(200);
+    expect(s.repo.insertCorrection).toHaveBeenCalledWith(SID, { field: 'fibre', aiValue: 'cotton', userValue: 'linen' });
+    expect(s.repo.setFibreFinal).toHaveBeenCalledWith(SID, 'linen');
+    expect(s.repo.setFabricFinal).not.toHaveBeenCalled();
+    expect((r.body as { material: unknown }).material).toMatchObject({ fabric: 'denim', fibre: 'linen', fibreSource: 'user' });
+  });
+
+  it('a fibre correction after a label reading records the label fibre as the value it replaced', async () => {
+    const s = setup({ v: withFibre, fibre: { value: 'wool', source: 'label' } });
+    await runCorrect(U, { scanId: SID, field: 'fibre', value: 'silk' }, s.repo);
+    expect(s.repo.insertCorrection).toHaveBeenCalledWith(SID, { field: 'fibre', aiValue: 'wool', userValue: 'silk' });
+  });
+
+  it('a fabric correction returns the new material', async () => {
+    const s = setup({ v: withFibre });
+    const r = await runCorrect(U, { scanId: SID, field: 'fabric', value: 'velvet' }, s.repo);
+    expect((r.body as { material: unknown }).material).toMatchObject({ fabric: 'velvet', fibre: 'cotton', fibreSource: 'vision' });
+  });
+
+  it('a fibre word sent as the fabric is 400 and nothing is written', async () => {
+    const s = setup();
+    expect(await runCorrect(U, { scanId: SID, field: 'fabric', value: 'cotton' }, s.repo)).toEqual({ status: 400, body: { error: 'bad_request' } });
+    nothingWritten(s.repo);
+  });
+
+  it.each(['ramie', 'denim', ''])('fibre %j is 400 and nothing is written', async (value) => {
+    const s = setup();
+    expect(await runCorrect(U, { scanId: SID, field: 'fibre', value }, s.repo)).toEqual({ status: 400, body: { error: 'bad_request' } });
+    nothingWritten(s.repo);
+  });
+
+  it('loadScanState: a label fibre on the scan is the confirmed fibre', async () => {
+    const st = await loadScanState(setup({ fibre: { value: 'wool', source: 'label' } }).repo, SID);
+    expect(st?.confirmed.fibre).toBe('wool');
   });
 });

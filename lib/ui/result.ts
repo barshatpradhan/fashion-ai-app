@@ -1,5 +1,5 @@
 /** Pure helpers for the Result screen (kept out of components so they are unit-testable). */
-import { MATERIALS } from '@/lib/domain/vocabulary';
+import { FABRICS } from '@/lib/domain/vocabulary';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { KbEntry } from '@/lib/domain/types';
 
@@ -10,7 +10,7 @@ export { firstSentence } from '@/lib/domain/redact';
  * fabric vocabulary (/api/correct rejects anything else) and to three choices.
  */
 export function fabricChoices(guess: string, alternatives: string[], max = 3): string[] {
-  const allowed = new Set<string>(MATERIALS);
+  const allowed = new Set<string>(FABRICS);
   const out: string[] = [];
   for (const raw of [guess, ...alternatives]) {
     const v = raw.trim().toLowerCase();

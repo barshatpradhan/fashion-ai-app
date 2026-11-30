@@ -25,9 +25,9 @@ const ENTRIES = [
 function setup(opts: { photo?: Uint8Array | null; premium?: boolean; demo?: boolean; owner?: string; guide?: StoredGuide | null; refs?: string[]; rows?: import('@/lib/domain/corrections').CorrectionRow[] } = {}) {
   let guide: StoredGuide | null = opts.guide ?? null;
   const repo: GuideRepo = {
-    loadScan: vi.fn(async () => ({ id: SID, userId: opts.owner ?? U, vision, fabricFinal: 'cotton' })),
+    loadScan: vi.fn(async () => ({ id: SID, userId: opts.owner ?? U, vision, fabricFinal: 'cotton', fibreFinal: null, fibreSource: null, labelComposition: null })),
     listCorrections: vi.fn(async () => opts.rows ?? []),
-    insertCorrection: vi.fn(), setFabricFinal: vi.fn(), replaceMatches: vi.fn(), outdateGuides: vi.fn(),
+    insertCorrection: vi.fn(), setFabricFinal: vi.fn(), setFibreFinal: vi.fn(), replaceMatches: vi.fn(), outdateGuides: vi.fn(),
     loadReviewedEntries: vi.fn(async () => ENTRIES),
     isDemo: vi.fn(async () => opts.demo ?? false),
     isPremium: vi.fn(async () => opts.premium ?? false),

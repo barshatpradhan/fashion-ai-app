@@ -15,8 +15,10 @@ describe('result helpers', () => {
   });
 
   it('fabricChoices: guess first, alternatives, vocabulary-only, max three', () => {
-    expect(fabricChoices('Linen', ['cotton', 'linen', 'hemp-silk', 'silk', 'wool'])).toEqual(['linen', 'cotton', 'silk']);
-    expect(fabricChoices('mystery', ['cotton'])).toEqual(['cotton']);
+    expect(fabricChoices('Denim', ['chambray', 'denim', 'hemp-silk', 'twill', 'canvas'])).toEqual(['denim', 'chambray', 'twill']);
+    expect(fabricChoices('mystery', ['jersey'])).toEqual(['jersey']);
+    // Fibres are not fabrics: /api/correct rejects them as a fabric.
+    expect(fabricChoices('cotton', ['denim', 'wool'])).toEqual(['denim']);
   });
 
   it('humanize, safeHex and safeUrl', () => {

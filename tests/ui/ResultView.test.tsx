@@ -14,7 +14,7 @@ const recipe = (id: string, difficulty: KbEntry['difficulty'], body: string): Kb
 
 const vision: VisionResult = {
   is_garment: true, garment_type: 'shirt', category: 'top', parts: { collar: 'point-collar' }, pattern: 'stripes',
-  colors: [{ name: 'Navy', hex: '#1f2a44' }], fabric_guess: { value: 'linen', confidence: 0.5, alternatives: ['cotton', 'silk'] },
+  colors: [{ name: 'Navy', hex: '#1f2a44' }], fabric_guess: { value: 'chambray', confidence: 0.5, alternatives: ['denim', 'twill'] },
   condition_notes: '', visible_techniques: [], tags: [], named_styles: [{ style: 'breton-stripe', confidence: 0.6 }],
 };
 
@@ -52,7 +52,7 @@ describe('ResultView', () => {
     expect(screen.getByRole('img', { name: 'Your shirt' })).toBeTruthy();
     expect(screen.getByText('Navy')).toBeTruthy();
     expect(screen.getByText('Which fabric is it?')).toBeTruthy();
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Add to closet', 'Not right? Edit fabric / type', 'Linen', 'Cotton', 'Silk', 'Yes', 'No', 'Unlock every Recipe · $7.99/month']);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Add to closet', 'Not right? Edit fabric, fibre or type', 'Chambray', 'Denim', 'Twill', 'Yes', 'No', 'Unlock every Recipe · $7.99/month']);
     expect(screen.getByText('Is this Breton stripe?')).toBeTruthy();
     expect(screen.getByText('No verified history for this piece yet.')).toBeTruthy();
     expect(screen.getByRole('link', { name: /open the free guide/i }).getAttribute('href')).toBe('/guide/scan-1/a');
@@ -79,17 +79,17 @@ describe('ResultView', () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ match: base.match, needsFabricConfirm: false }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     render(<ResultView result={base} heroSrc="blob:x" isCutout />);
-    fireEvent.click(screen.getByRole('button', { name: 'Cotton' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Denim' }));
     await waitFor(() => expect(screen.queryByText('Which fabric is it?')).toBeNull());
     expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string))
-      .toEqual({ scanId: 'scan-1', field: 'fabric', value: 'cotton' });
+      .toEqual({ scanId: 'scan-1', field: 'fabric', value: 'denim' });
   });
 
   it('the edit control is always available and corrects the garment type', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ match: base.match, needsFabricConfirm: false }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     render(<ResultView result={{ ...base, needsFabricConfirm: false }} heroSrc="blob:x" isCutout />);
-    fireEvent.click(screen.getByRole('button', { name: 'Not right? Edit fabric / type' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Not right? Edit fabric, fibre or type' }));
     fireEvent.change(screen.getByLabelText('Garment type'), { target: { value: 'Blouse' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save type' }));
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Blouse'));
@@ -102,12 +102,12 @@ describe('ResultView', () => {
     vi.stubGlobal('fetch', fetchMock);
     const sure = { ...base, needsFabricConfirm: false, vision: { ...vision, fabric_guess: { ...vision.fabric_guess, confidence: 0.95 } } };
     render(<ResultView result={sure} heroSrc="blob:x" isCutout />);
-    fireEvent.click(screen.getByRole('button', { name: 'Not right? Edit fabric / type' }));
-    fireEvent.change(screen.getByLabelText('Fabric'), { target: { value: 'wool' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Not right? Edit fabric, fibre or type' }));
+    fireEvent.change(screen.getByLabelText('Fabric'), { target: { value: 'velvet' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save fabric' }));
-    await waitFor(() => expect(screen.getByText('Wool', { selector: 'p' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Velvet', { selector: 'p' })).toBeTruthy());
     expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string))
-      .toEqual({ scanId: 'scan-1', field: 'fabric', value: 'wool' });
+      .toEqual({ scanId: 'scan-1', field: 'fabric', value: 'velvet' });
   });
 
   it('upgrading from the result re-fetches the same scan instead of reloading the page', async () => {
