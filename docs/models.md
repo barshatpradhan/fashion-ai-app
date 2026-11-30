@@ -19,3 +19,19 @@ hold until the owner picks another route (see the conversation of 2026-11-30).
 For reference, the model's labels (`config.json` `id2label`): 0 Background, 1 Hat, 2 Hair, 3 Sunglasses,
 4 Upper-clothes, 5 Skirt, 6 Pants, 7 Dress, 8 Belt, 9 Left-shoe, 10 Right-shoe, 11 Face, 12 Left-leg, 13 Right-leg,
 14 Left-arm, 15 Right-arm, 16 Bag, 17 Scarf.
+
+## Segment Anything, ViT-B (tap the garment) — chosen
+
+Checked 2026-11-30.
+
+| What | Where | Finding |
+|---|---|---|
+| Model (Meta) | https://github.com/facebookresearch/segment-anything | README: "The model is licensed under the Apache 2.0 license." Code: Apache-2.0 |
+| Hugging Face weights | https://huggingface.co/facebook/sam-vit-base | `license: apache-2.0` |
+| ONNX for the browser | https://huggingface.co/Xenova/sam-vit-base | `license: apache-2.0`; conversion of Meta's weights |
+| Training data (SA-1B) | https://ai.meta.com/datasets/segment-anything/ | "Research purposes only"; governs the dataset. The released model is Apache 2.0 from Meta itself |
+
+Not used: SlimSAM (`Xenova/slimsam-77-uniform`) and MobileSAM. Tagged Apache-2.0, but their weights were trained by
+third parties on the research-only SA-1B dataset.
+
+Download size: to be measured when the feature is built.
