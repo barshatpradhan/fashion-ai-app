@@ -25,7 +25,7 @@ export default function Home() {
               <p className={h.stepBody}>
                 {s.body}
                 {s.n === '03' ? (
-                  <> Then <Link href="/looks" className={h.inline}>style new looks</Link> from what you already own.</>
+                  <> Then <Link href="/wos" className={h.inline}>style new looks</Link> from what you already own.</>
                 ) : null}
               </p>
             </li>

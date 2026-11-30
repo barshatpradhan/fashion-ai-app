@@ -14,7 +14,7 @@ describe('looks layout', () => {
     expect(css).toContain('@media (min-width: 768px)');
   });
   it('page uses the shared head row and no page-level brand line', () => {
-    const src = read('app/looks/page.tsx');
+    const src = read('app/wos/page.tsx');
     expect(src).toContain('ui.headRow');
     expect(src).not.toContain('ui.brand');
   });

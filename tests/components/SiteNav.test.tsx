@@ -7,7 +7,7 @@ import { join } from 'node:path';
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a>,
 }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/looks', useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/wos', useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 
 import { SiteNav, activeTab, showScanCta } from '@/components/SiteNav';
 
@@ -30,14 +30,14 @@ describe('activeTab', () => {
 });
 
 describe('SiteNav', () => {
-  it.each(['Main', 'Tabs'])('%s nav links all five, only Looks current', (name) => {
+  it.each(['Main', 'Tabs'])('%s nav links all five, only WOS current', (name) => {
     render(<SiteNav />);
     const nav = screen.getByRole('navigation', { name });
-    for (const l of ['Home', 'Scan', 'Closet', 'Looks', 'Profile']) {
+    for (const l of ['Home', 'Scan', 'Closet', 'WOS', 'Profile']) {
       expect(within(nav).getByRole('link', { name: l })).toBeTruthy();
     }
     const current = within(nav).getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page');
-    expect(current.map((a) => a.textContent)).toEqual(['Looks']);
+    expect(current.map((a) => a.textContent)).toEqual(['WOS']);
   });
 
   it('top nav has a Scan a garment button link', () => {
