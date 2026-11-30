@@ -39,7 +39,7 @@ export const SCENARIOS: { name: string; v: VisionResult; c: Confirmed }[] = [
   { name: 'paisley at 0.95 rejected', v: scan('shirt', 'cotton', ['floral'], 'top', [{ style: 'paisley', confidence: 0.95 }]), c: { namedStyles: [], rejectedStyles: ['paisley'] } },
   { name: 'two styles', v: scan('shirt', 'silk', [], 'top', [{ style: 'paisley', confidence: 0.85 }, { style: 'ikat', confidence: 0.6 }]), c: none },
   { name: 'corrected fabric and type', v: scan('shirt', 'cotton', ['long-sleeve']), c: { namedStyles: [], fabric: 'denim', garmentType: 'jacket' } },
-  { name: 'houndstooth blazer', v: scan('blazer', 'wool', ['buttons'], 'outerwear', [{ style: 'houndstooth', confidence: 0.88 }]), c: none },
+  { name: 'houndstooth blazer', v: scan('blazer', 'wool', ['buttons'], 'outerwear', [{ style: 'houndstooth' as VisionResult['named_styles'][number]['style'], confidence: 0.88 }] /* a Named Style when recorded; a pattern tag since 2026-11-30 */), c: none },
   { name: 'peter pan collar blouse', v: scan('blouse', 'cotton', ['collar'], 'top', [{ style: 'peter-pan-collar', confidence: 0.82 }]), c: none },
   { name: 'kimono sleeve jacket', v: scan('jacket', 'silk', [], 'outerwear', [{ style: 'kimono-sleeve', confidence: 0.7 }]), c: none },
 ];

@@ -9,12 +9,22 @@ import { SCENARIOS, ORIGINAL_SLUGS } from '../fixtures/kb/scenarios';
 // per-table CSVs, must give exactly the same matches: same history, same recipes in the same order, same
 // fabric notes, same free recipe, same style questions.
 const before = JSON.parse(readFileSync(path.resolve(__dirname, '../fixtures/kb/matching-before.json'), 'utf8')) as Record<string, unknown>;
-const original = new Set(ORIGINAL_SLUGS);
+/**
+ * Rows dropped since the split, on purpose. history-houndstooth: no second independent source could be
+ * verified (2026-11-30), so the houndstooth blazer no longer shows history. Everything else must match.
+ */
+const DROPPED = new Set(['history-houndstooth']);
+const original = new Set(ORIGINAL_SLUGS.filter((s) => !DROPPED.has(s)));
 const entries = loadKbFromCsv(path.resolve(__dirname, '../../content/kb'), 'reviewed').filter((e) => original.has(e.id));
 
+const withoutDropped = (expected: unknown) => {
+  const e = expected as { history: string[] };
+  return { ...e, history: e.history.filter((id) => !DROPPED.has(id)) };
+};
+
 describe('matching after the KB split (existing rows only)', () => {
-  it('still has all 33 original rows', () => {
-    expect(entries.map((e) => e.id).sort()).toEqual([...ORIGINAL_SLUGS].sort());
+  it('still has all the original rows except those dropped on purpose', () => {
+    expect(entries.map((e) => e.id).sort()).toEqual([...original].sort());
   });
 
   it.each(SCENARIOS.map((s) => [s.name, s] as const))('%s: same result as before the split', (_name, s) => {
@@ -22,6 +32,6 @@ describe('matching after the KB split (existing rows only)', () => {
     expect({
       history: m.history.map((e) => e.id), recipes: m.recipes.map((e) => e.id), fabricNotes: m.fabricNotes.map((e) => e.id),
       freeRecipeId: m.freeRecipeId, styleQuestions: m.styleQuestions,
-    }).toEqual(before[s.name]);
+    }).toEqual(withoutDropped(before[s.name]));
   });
 });
