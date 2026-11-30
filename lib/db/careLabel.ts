@@ -35,7 +35,10 @@ export interface CareLabelRepo {
   loadReviewedEntries(): Promise<KbEntry[]>;
   /** The reading, in ai_outputs (kind care_label). The photo itself is never stored. */
   saveReading(scanId: string, userId: string, reading: CareLabel, model: { provider: Provider; model: string }): Promise<void>;
-  /** label_composition always; fibre_final + fibre_source 'label' only when `fibre` is not null. */
+  /**
+   * label_composition always; fibre_final + fibre_source 'label' when `fibre` is not null. When it is null, an
+   * earlier label fibre is cleared (the vision guess shows again) so the page never pairs it with this label.
+   */
   setLabelFibre(scanId: string, fibre: string | null, composition: StoredComposition): Promise<void>;
   replaceMatches(scanId: string, rows: MatchRow[]): Promise<void>;
   outdateGuides(scanId: string): Promise<void>;
@@ -104,15 +107,17 @@ export async function runCareLabel(userId: string, input: unknown, deps: CareLab
   const fibre = mainFibre(reading);
   const stored: StoredComposition = { composition: reading.composition, text: reading.text };
   await repo.setLabelFibre(scan.id, fibre, stored);
+  const clearsLabelFibre = !fibre && scan.fibreSource === 'label';
   const after: StoredScan = {
     ...scan, labelComposition: reading.composition,
     ...(fibre ? { fibreFinal: fibre, fibreSource: 'label' as const } : {}),
+    ...(clearsLabelFibre ? { fibreFinal: null, fibreSource: null } : {}),
   };
 
   const [corrections, entries] = await Promise.all([repo.listCorrections(scan.id), repo.loadReviewedEntries()]);
   const confirmed = confirmedForScan(corrections, after);
   const match = matchEntries(scan.vision, confirmed, entries);
-  if (fibre && fibre !== scan.fibreFinal) {
+  if ((fibre && fibre !== scan.fibreFinal) || clearsLabelFibre) {
     await repo.replaceMatches(scan.id, toMatchRows(match));
     await repo.outdateGuides(scan.id);
   }
@@ -150,6 +155,11 @@ export function supabaseCareLabelRepo(): CareLabelRepo {
         : { label_composition: composition };
       const { error } = await db.from('scans').update(update).eq('id', scanId);
       if (error) throw error;
+      if (!fibre) {
+        const cleared = await db.from('scans').update({ fibre_final: null, fibre_source: null })
+          .eq('id', scanId).eq('fibre_source', 'label');
+        if (cleared.error) throw cleared.error;
+      }
     },
   };
 }

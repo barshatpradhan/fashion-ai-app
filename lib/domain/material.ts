@@ -74,7 +74,10 @@ export function effectiveMaterial(v: VisionResult, scan: MaterialScan, c: Confir
   pick(v.fibre_guess?.value, 'vision');
   pick(splitLegacyFabric(scan.fabricFinal ?? v.fabric_guess.value).fibre, 'vision');
 
-  const seenAs = !c.fabric && v.fabric_seen_as ? v.fabric_seen_as : null;
+  // Only a genuinely off-list name counts: a listed word, or the guess itself echoed back, is not an "AI reading".
+  const seen = v.fabric_seen_as ? norm(v.fabric_seen_as) : '';
+  const offList = seen && !isFabric(seen) && !isFibre(seen) && seen !== norm(v.fabric_guess.value);
+  const seenAs = !c.fabric && offList ? seen : null;
   return { fabric, fibre, fibreSource, seenAs, composition: scan.labelComposition };
 }
 

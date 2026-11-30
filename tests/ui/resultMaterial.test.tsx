@@ -93,6 +93,20 @@ describe('ResultView: profiles', () => {
     expect(screen.queryByText('Grown long ago.')).toBeNull();
   });
 
+  it('an off-list fabric shows the closest listed profile but never its history', () => {
+    const notes = [profile('tweed', { history: 'Woven long ago.', historySources: SRC })];
+    render(<ResultView result={result({ material: mat({ fabric: 'tweed', fibre: null, seenAs: 'bouclé' }), match: { ...result().match, fabricNotes: notes } })} heroSrc="blob:x" isCutout />);
+    expect(screen.getByRole('article', { name: 'About tweed' })).toBeTruthy();
+    expect(screen.queryByText('Woven long ago.')).toBeNull();
+  });
+
+  it('a label with no listed fibre does not still say "to be sure"', () => {
+    const composition = [{ fibre: 'ramie', percent: 100, listed: false }];
+    render(<ResultView result={result({ vision: vision({ fibre_guess: { value: 'cotton', confidence: 0.4, alternatives: [] } }), material: mat({ composition }) })} heroSrc="blob:x" isCutout />);
+    expect(screen.getByText('100% ramie')).toBeTruthy();
+    expect(screen.queryByText(/to be sure/)).toBeNull();
+  });
+
   it('a profile without history has no history section', () => {
     render(<ResultView result={result({ match: { ...result().match, fabricNotes: [profile('denim')] } })} heroSrc="blob:x" isCutout />);
     expect(within(screen.getByRole('article', { name: 'About denim' })).queryByText('History')).toBeNull();

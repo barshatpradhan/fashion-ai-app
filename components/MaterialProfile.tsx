@@ -5,12 +5,13 @@ import ui from './ui.module.css';
 import s from './result.module.css';
 
 /**
- * A reviewed fabric or fibre profile. History appears only with two sources from different sites; sections
+ * A reviewed fabric or fibre profile. History appears only with two sources from different sites, and never for
+ * the closest listed fabric of an off-list reading (`hideHistory`: it is not this garment's history); sections
  * the profile does not have are left out.
  */
-export function MaterialProfile({ entry, name }: { entry: KbEntry; name: string }) {
+export function MaterialProfile({ entry, name, hideHistory = false }: { entry: KbEntry; name: string; hideHistory?: boolean }) {
   const id = useId();
-  const history = profileHistory(entry);
+  const history = hideHistory ? null : profileHistory(entry);
   const sections: [string, string | undefined][] = [
     ['How it is made', entry.made],
     ['How to recognise it', entry.recognise],

@@ -31,13 +31,14 @@ const ENTRIES: KbEntry[] = [
 type Opts = {
   owner?: string; missing?: boolean; count?: number; demo?: boolean; reading?: CareLabel;
   read?: () => Promise<CareLabel>; v?: VisionResult;
+  stored?: { fibreFinal: string; fibreSource: 'vision' | 'label' | 'user' };
 };
 
 function setup(opts: Opts = {}) {
   const repo: CareLabelRepo = {
     loadScan: vi.fn(async () => opts.missing ? null : ({
       id: SID, userId: opts.owner ?? U, vision: opts.v ?? vision(), fabricFinal: 'chambray',
-      fibreFinal: 'polyester', fibreSource: 'vision' as const, labelComposition: null,
+      fibreFinal: opts.stored?.fibreFinal ?? 'polyester', fibreSource: opts.stored?.fibreSource ?? ('vision' as const), labelComposition: null,
     })),
     listCorrections: vi.fn(async () => []),
     countSince: vi.fn(async () => opts.count ?? 0),
@@ -83,6 +84,15 @@ describe('runCareLabel', () => {
     const s = setup({ reading });
     const r = await runCareLabel(U, body, s.deps);
     expect(r.status).toBe(200);
+    expect(s.repo.setLabelFibre).toHaveBeenCalledWith(SID, null, { composition: reading.composition, text: reading.text });
+    expect((r.body as { material: Record<string, unknown> }).material)
+      .toMatchObject({ fibre: 'polyester', fibreSource: 'vision', composition: reading.composition });
+  });
+
+  it('a later label with no listed fibre clears the earlier label fibre (the vision guess shows again)', async () => {
+    const reading = label([['ramie', 100, false]]);
+    const s = setup({ reading, stored: { fibreFinal: 'cotton', fibreSource: 'label' } });
+    const r = await runCareLabel(U, body, s.deps);
     expect(s.repo.setLabelFibre).toHaveBeenCalledWith(SID, null, { composition: reading.composition, text: reading.text });
     expect((r.body as { material: Record<string, unknown> }).material)
       .toMatchObject({ fibre: 'polyester', fibreSource: 'vision', composition: reading.composition });

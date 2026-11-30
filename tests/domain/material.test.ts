@@ -39,12 +39,18 @@ describe('effectiveMaterial', () => {
 
   it('a user fabric correction wins, and clears the AI off-list name', () => {
     const c = confirmedFromCorrections([{ field: 'fabric', aiValue: 'chambray', userValue: 'denim' }]);
-    expect(effectiveMaterial(vision({ fabric_seen_as: 'bouclé' }), scan(), c)).toMatchObject({ fabric: 'denim', seenAs: null });
+    expect(effectiveMaterial(vision({ fabric_seen_as: 'astrakhan' }), scan(), c)).toMatchObject({ fabric: 'denim', seenAs: null });
   });
 
   it('an off-list reading: seenAs is the AI name, fabric the closest listed', () => {
-    expect(effectiveMaterial(vision({ fabric_seen_as: 'bouclé', fabric_guess: { value: 'tweed', confidence: 0.6, alternatives: [] } }), scan(), none))
-      .toMatchObject({ fabric: 'tweed', seenAs: 'bouclé' });
+    expect(effectiveMaterial(vision({ fabric_seen_as: 'Astrakhan', fabric_guess: { value: 'sherpa', confidence: 0.6, alternatives: [] } }), scan(), none))
+      .toMatchObject({ fabric: 'sherpa', seenAs: 'astrakhan' });
+  });
+
+  it('an AI "own name" that is a listed word, or the guess itself, is not an off-list reading', () => {
+    expect(effectiveMaterial(vision({ fabric_seen_as: 'chambray' }), scan(), none).seenAs).toBeNull();
+    expect(effectiveMaterial(vision({ fabric_seen_as: 'denim' }), scan(), none).seenAs).toBeNull();
+    expect(effectiveMaterial(vision({ fabric_seen_as: 'cotton' }), scan(), none).seenAs).toBeNull();
   });
 
   it('a vision fibre outside the list ("") is no fibre', () => {

@@ -134,7 +134,8 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
   const profiles = materialNotes(match.fabricNotes, material);
   const garmentName = humanize(garmentType);
   const fibreConfidence = vision.fibre_guess?.confidence ?? vision.fabric_guess.confidence;
-  const fibreUnsure = material.fibreSource === 'vision' && fibreConfidence < FIBRE_SURE_THRESHOLD;
+  // Not after a label read: the label was the check, even when it named no fibre on the list.
+  const fibreUnsure = material.fibreSource === 'vision' && fibreConfidence < FIBRE_SURE_THRESHOLD && !material.composition?.length;
 
   return (
     <div>
@@ -217,7 +218,7 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
             {firstSentence(match.garmentNote.construction)}
           </p>
         ) : null}
-        {profiles.fabric && material.fabric ? <MaterialProfile entry={profiles.fabric} name={material.fabric} /> : null}
+        {profiles.fabric && material.fabric ? <MaterialProfile entry={profiles.fabric} name={material.fabric} hideHistory={!!material.seenAs} /> : null}
         {profiles.fibre && material.fibre ? <MaterialProfile entry={profiles.fibre} name={material.fibre} /> : null}
       </section>
       </div>
