@@ -9,6 +9,11 @@
   gap: var(--space-3) var(--space-4);
 }
 
+/* "Your pieces" | "AI concepts" switch at the top of the page. */
+.views {
+  margin-top: var(--space-5);
+}
+
 /* Add tools sit above the rail so the rail can run the full width. */
 .tools {
   display: flex;

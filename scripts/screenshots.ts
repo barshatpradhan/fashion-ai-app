@@ -248,21 +248,28 @@ async function demoScreens(ctx: BrowserContext, base: string, guide: { scan_id: 
       return body?.action === 'set_cutout' ? route.fulfill({ status: 409, contentType: 'application/json', body: '{"error":"screenshot_run"}' }) : route.continue();
     });
     await page.goto(`${base}/closet`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('heading', { name: 'Your rail' }).waitFor({ timeout: 60_000 });
-    await page.locator('ul[aria-label="Your pieces"] button').first().waitFor({ timeout: 60_000 });
-    // Let the in-browser cut-out attempt finish (its status line goes away) so the rail is settled.
+    await page.getByRole('heading', { name: 'Your closet' }).waitFor({ timeout: 60_000 });
+    const room = page.getByTestId('closet-room');
+    await room.locator('button[aria-haspopup="dialog"]').first().waitFor({ timeout: 60_000 });
+    // Let the in-browser cut-out attempt finish (its status line goes away) so the room is settled.
     await page.getByText(/out of their backgrounds/).waitFor({ state: 'hidden', timeout: 120_000 })
       .catch(() => notes.push('closet: the cut-out status was still showing after 2 min (captured anyway)'));
-    await shoot(page, 'closet', 'Closet', 'the rail');
-    const piece = page.locator('ul[aria-label="Your pieces"] button').first();
+    await shoot(page, 'closet', 'Closet', 'your pieces: the room overview', { scrollTo: '[data-testid="closet-room"]' });
+    const piece = room.locator('button[aria-haspopup="dialog"]').first();
     await piece.click({ timeout: 10_000 }).catch(async () => {
       // Something overlaps it on a narrow screen: open it the keyboard way instead.
       await piece.focus();
       await page.keyboard.press('Enter');
     });
-    await page.locator('section[aria-label$=" details"]').first().waitFor({ timeout: 30_000 });
+    await page.getByRole('dialog').waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(700); // the camera move
+    await shoot(page, 'closet-open', 'Closet', 'one piece zoomed in beside its details', { scrollTo: '[role="dialog"]' });
+    await page.keyboard.press('Escape');
     await page.unroute('**/api/closet');
-    await shoot(page, 'closet-open', 'Closet', 'one piece opened large', { scrollTo: 'section[aria-label$=" details"]' });
+    // AI concepts: square cards in Tops / Bottoms / Accessories (read-only; no AI calls).
+    await page.getByRole('button', { name: 'AI concepts' }).click();
+    await page.getByRole('heading', { level: 2, name: /^Tops/ }).waitFor({ timeout: 60_000 });
+    await shoot(page, 'closet-concepts', 'Closet', 'AI concepts: every Concept image, by section');
   });
 
   await step('looks', async () => {

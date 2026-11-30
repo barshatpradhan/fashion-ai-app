@@ -8,6 +8,9 @@ import { filterGarments, noUploadsMessage, type AllowanceView, type ClosetFilter
 import { cutOutSavedPhoto, postCloset, removeUploaded, uploadPhoto } from '@/lib/ui/closetClient';
 import type { ClosetGarment } from '@/lib/db/closet';
 import { ClosetRail } from '@/components/ClosetRail';
+import { ClosetRoom } from '@/components/ClosetRoom';
+import { ConceptGallery } from '@/components/ConceptGallery';
+import type { ConceptCard } from '@/lib/ui/concepts';
 import { AllowanceBadge } from '@/components/AllowanceBadge';
 import { UpgradeButton } from '@/components/UpgradeButton';
 import { Button } from '@/components/Button';
@@ -17,6 +20,8 @@ import c from '@/components/closet.module.css';
 type Closet = { garments: ClosetGarment[]; allowance: { uploads: AllowanceView; looks: AllowanceView } };
 type Load = { kind: 'loading' } | { kind: 'ready'; closet: Closet } | { kind: 'error' };
 type Mode = 'quick_add' | 'accessory';
+type ClosetView = 'pieces' | 'concepts';
+type ConceptsLoad = { kind: 'idle' } | { kind: 'loading' } | { kind: 'ready'; concepts: ConceptCard[] } | { kind: 'error' };
 
 const FORM_COPY: Record<Mode, { title: string; namePlaceholder: string; tagsPlaceholder: string }> = {
   quick_add: { title: 'Quick add a piece', namePlaceholder: 'Blue denim jacket', tagsPlaceholder: 'jacket, denim, relaxed' },
@@ -30,6 +35,26 @@ export default function ClosetPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [filter, setFilter] = useState<ClosetFilter>('all');
+  const [view, setView] = useState<ClosetView>('pieces');
+  const [concepts, setConcepts] = useState<ConceptsLoad>({ kind: 'idle' });
+
+  // The AI concepts load the first time that view opens (read-only; no AI calls).
+  useEffect(() => {
+    if (view !== 'concepts' || concepts.kind !== 'idle') return;
+    setConcepts({ kind: 'loading' });
+    void (async () => {
+      try {
+        await ensureSession();
+        const res = await fetch('/api/closet/concepts', { cache: 'no-store' });
+        const json = (await res.json().catch(() => ({}))) as { concepts?: ConceptCard[] };
+        if (!res.ok || !Array.isArray(json.concepts)) throw new Error('load failed');
+        setConcepts({ kind: 'ready', concepts: json.concepts });
+      } catch (err) {
+        console.error('closet concepts load failed', err);
+        setConcepts({ kind: 'error' });
+      }
+    })();
+  }, [view, concepts.kind]);
   /** Photo-only pieces being cut out now (ids), so each is tried once per visit. */
   const [cutting, setCutting] = useState<number>(0);
   const tried = useRef(new Set<string>());
@@ -123,7 +148,8 @@ export default function ClosetPage() {
   const closet = load.kind === 'ready' ? load.closet : null;
   const uploads = closet?.allowance.uploads;
   const outOfUploads = uploads !== undefined && uploads.remaining !== 'unlimited' && uploads.remaining < 1;
-  const current = closet?.garments.filter((g) => g.status === 'active') ?? [];
+  // "Your pieces" are the user's own photos; pieces shown with an AI concept picture live under "AI concepts".
+  const current = closet?.garments.filter((g) => g.status === 'active' && g.imageKind === 'photo') ?? [];
   const past = closet?.garments.filter((g) => g.status === 'transformed') ?? [];
   const shown = filterGarments(current, filter);
   const working = step !== null;
@@ -145,10 +171,10 @@ export default function ClosetPage() {
       <div className={ui.headRow}>
         <div className={ui.head}>
           <p className={ui.eyebrow}>Closet</p>
-          <h1 className={ui.title}>Your rail</h1>
+          <h1 className={ui.title}>Your closet</h1>
         </div>
         <div className={c.headTools}>
-          {closet ? (
+          {closet && view === 'pieces' ? (
             <div className={ui.seg} role="group" aria-label="Filter">
               {FILTERS.map((f) => (
                 <button key={f.value} type="button" className={ui.choice} aria-pressed={filter === f.value}
@@ -158,10 +184,28 @@ export default function ClosetPage() {
               ))}
             </div>
           ) : null}
-          {uploads ? <AllowanceBadge allowance={uploads} /> : null}
+          {uploads && view === 'pieces' ? <AllowanceBadge allowance={uploads} /> : null}
         </div>
       </div>
 
+      <div className={`${ui.seg} ${c.views}`} role="group" aria-label="Closet view">
+        <button type="button" className={ui.choice} aria-pressed={view === 'pieces'} onClick={() => setView('pieces')}>Your pieces</button>
+        <button type="button" className={ui.choice} aria-pressed={view === 'concepts'} onClick={() => setView('concepts')}>AI concepts</button>
+      </div>
+
+      {view === 'concepts' ? (
+        <>
+          {concepts.kind === 'loading' || concepts.kind === 'idle' ? (
+            <p className={ui.status} role="status" aria-live="polite">
+              <span className={ui.pulse} aria-hidden="true" />
+              Gathering your concepts…
+            </p>
+          ) : null}
+          {concepts.kind === 'error' ? <p className={ui.error} role="alert">We couldn&apos;t load your concepts. Please refresh the page.</p> : null}
+          {concepts.kind === 'ready' ? <ConceptGallery concepts={concepts.concepts} /> : null}
+        </>
+      ) : (
+      <>
       <div className={c.tools}>
       <div className={c.toolbar}>
         <button type="button" className={`${ui.button} ${mode === 'quick_add' ? '' : ui.ghost}`} aria-expanded={mode === 'quick_add'}
@@ -233,7 +277,7 @@ export default function ClosetPage() {
           <div>
             {current.length ? (
               shown.length ? (
-                <ClosetRail garments={shown} label="Your pieces" onDelete={onDelete} />
+                <ClosetRoom garments={shown} onDelete={onDelete} />
               ) : (
                 <p className={c.inline}>Nothing here yet. Try another filter.</p>
               )
@@ -253,6 +297,8 @@ export default function ClosetPage() {
           ) : null}
         </>
       ) : null}
+      </>
+      )}
     </main>
   );
 }
