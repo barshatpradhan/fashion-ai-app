@@ -20,11 +20,11 @@ import type { Garment, KbEntry } from '@/lib/domain/types';
 export const FIXTURES = join(process.cwd(), 'tests', 'fixtures', 'ai');
 
 /** What a correct reading of each photo must contain (judged by a person beforehand, from the photo). */
-export const EXPECTED: Record<string, { type: RegExp; category: string; fabric: string[]; colour: RegExp; pattern: RegExp; style?: string }> = {
-  'denim-jacket': { type: /jacket/i, category: 'outerwear', fabric: ['denim'], colour: /navy|indigo|blue/i, pattern: /solid|plain|none|denim|twill/i },
-  'white-tee': { type: /t-?shirt|tee/i, category: 'top', fabric: ['cotton', 'jersey', 'knit'], colour: /white/i, pattern: /solid|plain|none/i },
-  'blue-dress': { type: /dress/i, category: 'dress', fabric: ['satin', 'viscose', 'rayon', 'polyester', 'polyester blend', 'silk', 'chiffon'], colour: /blue/i, pattern: /solid|plain|none/i },
-  'striped-tee': { type: /shirt|top|tee|sweater/i, category: 'top', fabric: ['cotton', 'jersey', 'knit'], colour: /blue/i, pattern: /strip/i, style: 'breton-stripe' },
+export const EXPECTED: Record<string, { type: RegExp; category: string; fabric: string[]; fibre: string[]; colour: RegExp; pattern: RegExp; style?: string }> = {
+  'denim-jacket': { type: /jacket/i, category: 'outerwear', fabric: ['denim', 'twill'], fibre: ['cotton'], colour: /navy|indigo|blue/i, pattern: /solid|plain|none|denim|twill/i },
+  'white-tee': { type: /t-?shirt|tee/i, category: 'top', fabric: ['jersey', 'knit', 'rib knit'], fibre: ['cotton', 'polyester blend', 'modal'], colour: /white/i, pattern: /solid|plain|none/i },
+  'blue-dress': { type: /dress/i, category: 'dress', fabric: ['satin', 'chiffon', 'crepe', 'georgette', 'sateen', 'jersey'], fibre: ['viscose', 'rayon', 'polyester', 'polyester blend', 'silk'], colour: /blue/i, pattern: /solid|plain|none/i },
+  'striped-tee': { type: /shirt|top|tee|sweater/i, category: 'top', fabric: ['jersey', 'knit', 'rib knit'], fibre: ['cotton', 'polyester blend'], colour: /blue/i, pattern: /strip/i, style: 'breton-stripe' },
 };
 export const LABEL_MUST_READ = ['100% ORGANIC COTTON', 'MACHINE WASH WARM', 'DO NOT BLEACH', 'TUMBLE DRY MEDIUM', 'HOT IRON IF NEEDED'];
 
@@ -94,6 +94,7 @@ export function visionChecks(photo: string, v: VisionResult): Check[] {
     check('garment type', e.type.test(v.garment_type)),
     check('category', v.category === e.category),
     check('fabric', e.fabric.includes(v.fabric_guess.value)),
+    check('fibre', e.fibre.includes(v.fibre_guess?.value ?? '')),
     check('colour', v.colors.some((c) => e.colour.test(c.name))),
     check('pattern', e.pattern.test(v.pattern)),
     ...(e.style ? [check(`named style ${e.style}`, v.named_styles.some((s) => s.style === e.style))] : []),
