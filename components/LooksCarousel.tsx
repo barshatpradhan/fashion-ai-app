@@ -203,9 +203,9 @@ export function LooksCarousel({ looks, garments, onSave }: Props) {
       </div>
 
       <div className={c.controls}>
-        <button type="button" className={ui.choice} onClick={() => step(-1)} disabled={n < 2} aria-label="Previous look">‹</button>
+        <button type="button" className={ui.choice} onClick={() => step(-1)} disabled={n < 2} aria-label="Previous look"><ChevronIcon dir="left" /></button>
         <span className={c.count} aria-live="polite">{front + 1} / {n}</span>
-        <button type="button" className={ui.choice} onClick={() => step(1)} disabled={n < 2} aria-label="Next look">›</button>
+        <button type="button" className={ui.choice} onClick={() => step(1)} disabled={n < 2} aria-label="Next look"><ChevronIcon dir="right" /></button>
       </div>
       </div>
 
@@ -263,5 +263,14 @@ export function LooksCarousel({ looks, garments, onSave }: Props) {
       </div>
       </div>
     </section>
+  );
+}
+
+/** Previous / next: one line icon, 18px, 1.5 stroke. */
+function ChevronIcon({ dir }: { dir: 'left' | 'right' }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={dir === 'left' ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'} />
+    </svg>
   );
 }

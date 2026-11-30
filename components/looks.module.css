@@ -204,27 +204,41 @@
   margin-top: var(--space-4);
 }
 
-.select {
-  display: grid;
+/* The looks-left badge keeps its own width instead of stretching across a phone. */
+.allowance {
+  display: flex;
+  align-self: flex-start;
+}
+
+/* Occasion: one row of pills (wraps on phones). */
+.occasions {
   flex: 1 1 auto;
-  gap: var(--space-2);
+}
+
+/* Before styling: the stage with the drawn model standing ready. */
+.idle {
+  margin-top: var(--space-5);
+  cursor: default;
+  display: grid;
+  place-items: end center;
+}
+
+.idleFigure {
+  position: relative;
+  width: 190px;
+  height: 340px;
+  opacity: 0.55;
+}
+
+.idleLine {
+  position: absolute;
+  top: var(--space-5);
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
   font-size: var(--text-sm);
-  color: var(--ink-soft);
-}
-
-.select select {
-  min-height: 44px;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
-  background: var(--white);
-  color: var(--ink);
-  font: inherit;
-}
-
-.select select:focus-visible {
-  outline: 2px solid var(--deep);
-  outline-offset: 3px;
+  color: var(--muted);
 }
 
 @media (min-width: 768px) {

@@ -8,8 +8,8 @@ describe('WOS page route', () => {
     expect(existsSync('app/looks/page.tsx')).toBe(false);
   });
 
-  it('labels the page WOS', () => {
-    expect(readFileSync('app/wos/page.tsx', 'utf8')).toContain('<p className={ui.eyebrow}>WOS</p>');
+  it('titles the page Wardrobe OS (the nav tab says WOS)', () => {
+    expect(readFileSync('app/wos/page.tsx', 'utf8')).toContain('>Wardrobe OS</h1>');
   });
 
   it('sends old /looks links to /wos', async () => {
