@@ -46,7 +46,7 @@ describe('SiteNav account area', () => {
       h.account = account;
       render(<SiteNav />);
       const tabs = within(screen.getByRole('navigation', { name: 'Tabs' })).getAllByRole('link');
-      expect(tabs.map((t) => t.textContent)).toEqual(['Home', 'Scan', 'Closet', 'Looks', 'Profile']);
+      expect(tabs.map((t) => t.textContent)).toEqual(['Home', 'Scan', 'Closet', 'WOS', 'Profile']);
       cleanup();
     }
   });

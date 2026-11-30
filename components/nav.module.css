@@ -5,8 +5,10 @@
 .header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 20px; background: var(--white); border-bottom: 1px solid var(--ice); }
 
 .top { display: none; position: sticky; top: 0; z-index: 5; align-items: center; justify-content: space-between; gap: 24px; height: 72px; padding: 0 32px; background: var(--white); border-bottom: 1px solid var(--ice); }
-.links { display: flex; gap: 28px; }
-.link { font: 500 12px/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); text-decoration: none; padding: 8px 0; border-bottom: 1.5px solid transparent; }
+.links { display: flex; align-items: center; gap: 28px; }
+/* Every link is the same height and centres its content, so the profile link (with its initial) lines up
+   with the text links and all active underlines sit on one line. */
+.link { box-sizing: border-box; display: inline-flex; align-items: center; height: 40px; font: 500 12px/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); text-decoration: none; padding: 0; border-bottom: 1.5px solid transparent; }
 .link:hover { color: var(--slate); }
 .link[aria-current='page'] { color: var(--slate); border-bottom-color: var(--slate); }
 .small { padding: 10px 18px; font-size: var(--text-sm); text-decoration: none; }
