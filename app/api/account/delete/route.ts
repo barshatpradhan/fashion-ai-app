@@ -4,8 +4,6 @@ import { adminClient } from '@/lib/db/admin';
 import { SCAN_ERRORS } from '@/lib/db/scans';
 import { runDeleteAccount } from '@/lib/auth/deleteAccount';
 
-const BUCKET = 'garments';
-
 /** Deletes the signed-in account: its photos, then the auth user (rows cascade), then the session cookie. */
 export async function POST(request: Request) {
   try {
@@ -26,13 +24,13 @@ export async function POST(request: Request) {
         if (error) throw new Error(`profile read failed: ${error.message}`);
         return p?.is_demo === true;
       },
-      async listObjects(prefix, offset, limit) {
-        const { data: items, error } = await admin.storage.from(BUCKET).list(prefix, { limit, offset, sortBy: { column: 'name', order: 'asc' } });
+      async listObjects(bucket, prefix, offset, limit) {
+        const { data: items, error } = await admin.storage.from(bucket).list(prefix, { limit, offset, sortBy: { column: 'name', order: 'asc' } });
         if (error) throw new Error(`storage list failed: ${error.message}`);
         return (items ?? []).filter((i) => i.id !== null).map((i) => i.name);
       },
-      async removeObjects(paths) {
-        const { error } = await admin.storage.from(BUCKET).remove(paths);
+      async removeObjects(bucket, paths) {
+        const { error } = await admin.storage.from(bucket).remove(paths);
         if (error) throw new Error(`storage remove failed: ${error.message}`);
       },
       async deleteUser(userId) {

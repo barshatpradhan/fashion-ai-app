@@ -155,7 +155,7 @@ describe('runRender', () => {
     const r = await runRender(U, { scanId: SID, recipeId: 'r-free' }, deps);
     const path = `${U}/concept-${SID}-r-free.png`;
     expect(repo.upload).toHaveBeenCalledWith(path, expect.any(Uint8Array));
-    expect(repo.saveImage).toHaveBeenCalledWith(SID, 'r-free', path, `gemini:${CONCEPT_VERSION}`);
+    expect(repo.saveImage).toHaveBeenCalledWith(SID, 'r-free', path, `gemini:${CONCEPT_VERSION}`, null);
     expect(r).toEqual({ status: 200, body: { imageUrl: `https://signed/${path}` } });
   });
 
@@ -256,7 +256,18 @@ describe('runRender briefs the image model with the scan photo', () => {
   it('records the concept method with the provider', async () => {
     const { deps, repo } = setup();
     await render(deps);
-    expect(repo.saveImage).toHaveBeenCalledWith(SID, 'r-free', expect.any(String), `gemini:${CONCEPT_VERSION}`);
+    expect(repo.saveImage).toHaveBeenCalledWith(SID, 'r-free', expect.any(String), `gemini:${CONCEPT_VERSION}`, null);
+  });
+
+  it('records which image model ran: the edit model with the photo, the text model without', async () => {
+    const withPhoto = setup();
+    withPhoto.deps.imageModel = (p) => (p ? 'edit-model' : 'text-model');
+    await render(withPhoto.deps);
+    expect(withPhoto.repo.saveImage).toHaveBeenCalledWith(SID, 'r-free', expect.any(String), `gemini:${CONCEPT_VERSION}`, 'edit-model');
+    const noPhoto = setup({ photo: null });
+    noPhoto.deps.imageModel = (p) => (p ? 'edit-model' : 'text-model');
+    await render(noPhoto.deps);
+    expect(noPhoto.repo.saveImage).toHaveBeenCalledWith(SID, 'r-free', expect.any(String), `gemini:${CONCEPT_VERSION}`, 'text-model');
   });
 
   it('a concept made the old text-only way is regenerated once', async () => {

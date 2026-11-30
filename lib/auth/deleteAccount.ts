@@ -1,10 +1,14 @@
 /** POST /api/account/delete: a signed-in account deletes itself, and only itself. */
+import { AI_BUCKET, PHOTO_BUCKET } from '@/lib/db/buckets';
+
+/** The user's folder is emptied in both: their own photos and the AI images made for them. */
+export const ACCOUNT_BUCKETS = [PHOTO_BUCKET, AI_BUCKET] as const;
 
 export interface DeleteAccountRepo {
   isDemo(userId: string): Promise<boolean>;
-  /** Names of the files directly under `<prefix>/` in the garments bucket, one page at a time. */
-  listObjects(prefix: string, offset: number, limit: number): Promise<string[]>;
-  removeObjects(paths: string[]): Promise<void>;
+  /** Names of the files directly under `<prefix>/` in `bucket`, one page at a time. */
+  listObjects(bucket: string, prefix: string, offset: number, limit: number): Promise<string[]>;
+  removeObjects(bucket: string, paths: string[]): Promise<void>;
   /** Deletes the auth user; profiles, scans, garments, outfits and activity cascade. */
   deleteUser(userId: string): Promise<void>;
 }
@@ -29,13 +33,15 @@ export async function runDeleteAccount(
   if (user.is_anonymous) return { status: 403, body: { error: 'account_required' } };
   if (await repo.isDemo(user.id)) return { status: 403, body: { error: 'demo_protected' } };
 
-  const paths: string[] = [];
-  for (let offset = 0; ; offset += PAGE) {
-    const names = await repo.listObjects(user.id, offset, PAGE);
-    paths.push(...names.map((n) => `${user.id}/${n}`));
-    if (names.length < PAGE) break;
+  for (const bucket of ACCOUNT_BUCKETS) {
+    const paths: string[] = [];
+    for (let offset = 0; ; offset += PAGE) {
+      const names = await repo.listObjects(bucket, user.id, offset, PAGE);
+      paths.push(...names.map((n) => `${user.id}/${n}`));
+      if (names.length < PAGE) break;
+    }
+    for (let i = 0; i < paths.length; i += PAGE) await repo.removeObjects(bucket, paths.slice(i, i + PAGE));
   }
-  for (let i = 0; i < paths.length; i += PAGE) await repo.removeObjects(paths.slice(i, i + PAGE));
 
   await repo.deleteUser(user.id);
   return { status: 200, body: { deleted: true } };
