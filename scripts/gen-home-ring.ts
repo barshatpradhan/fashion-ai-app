@@ -13,7 +13,8 @@ import { mkdir, writeFile, readFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import OpenAI from 'openai';
 import sharp from 'sharp';
-import { OPENAI_IMAGE_MODEL } from '@/lib/ai/imageGen';
+// The home-ring art was made with gpt-image-2; kept fixed so re-runs match (not the app's Concept model).
+const OPENAI_IMAGE_MODEL = 'gpt-image-2';
 import { SECOND_LIVES, FABRICS, figureSlug, type Fabric } from '@/components/secondLives';
 
 const OUT = path.join(process.cwd(), 'public', 'home-ring');

@@ -5,10 +5,11 @@
  */
 import { humanize } from '@/lib/ui/result';
 import type { ScanSource } from '@/components/ResultView';
+import { VISION_EMBED, embeddedVision } from '@/lib/db/aiOutputs';
 
 export type RecentScan = { id: string; name: string; thumb: string; isCutout: boolean; source: ScanSource };
 
-type Row = { id: string; image_path: string; cutout_path: string | null; image_hash: string | null; vision_json: unknown };
+type Row = { id: string; image_path: string; cutout_path: string | null; image_hash: string | null; vision?: unknown };
 type Err = { message: string } | null;
 
 /** The two calls the loader needs; the real one wraps the Supabase browser client. */
@@ -26,8 +27,8 @@ export function supabaseRecentScans(db: {
   return {
     recentRows: (limit) =>
       db.from('scans')
-        .select('id, image_path, cutout_path, image_hash, vision_json')
-        .not('vision_json', 'is', null)
+        .select(`id, image_path, cutout_path, image_hash, ${VISION_EMBED}`)
+        .not('vision_output_id', 'is', null)
         .order('created_at', { ascending: false })
         .limit(limit),
     signUrls: (paths) => db.storage.from('garments').createSignedUrls(paths, THUMB_TTL_S),
@@ -49,7 +50,7 @@ export async function loadRecentScans(client: RecentScansClient, max = 6): Promi
     const seen = new Set<string>();
     const picked: (Row & { name: string; hash: string })[] = [];
     for (const r of data) {
-      const name = garmentName(r.vision_json);
+      const name = garmentName(embeddedVision(r));
       if (!r.image_hash || !name || seen.has(r.image_hash)) continue;
       seen.add(r.image_hash);
       picked.push({ ...r, name, hash: r.image_hash });

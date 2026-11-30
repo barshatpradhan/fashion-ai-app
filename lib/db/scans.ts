@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { adminClient } from '@/lib/db/admin';
 import { getEnvFor } from '@/lib/env';
 import { analyzeImage } from '@/lib/ai/vision';
-import { GEMINI_VISION_MODEL } from '@/lib/ai/gemini';
+import { aiModels, jobModel, type Provider } from '@/lib/ai/models';
 import { withGuard } from '@/lib/ai/guard';
 import { AiRateLimitError, AiBadOutputError, AiTimeoutError } from '@/lib/ai/errors';
 import { matchEntries } from '@/lib/domain/matching';
@@ -11,10 +11,13 @@ import type { VisionResult } from '@/lib/ai/visionSchema';
 import { confirmedFromCorrections, hasFabricCorrection, type CorrectionRow } from '@/lib/domain/corrections';
 import { redactMatch, type PublicMatch } from '@/lib/domain/redact';
 import type { KbEntry, MatchResult } from '@/lib/domain/types';
+import { PHOTO_BUCKET } from '@/lib/db/buckets';
+import { VISION_EMBED, embeddedVision } from '@/lib/db/aiOutputs';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const SCAN_ERRORS = {
   unauthorized: 'unauthorized',
+  accountRequired: 'account_required',
   badRequest: 'bad_request',
   imageNotFound: 'image_not_found',
   notAGarment: 'not_a_garment',
@@ -34,13 +37,14 @@ export class ImageNotFoundError extends Error {
 
 export const DAILY_SCAN_CAP = 20;
 export const FABRIC_CONFIRM_THRESHOLD = 0.7;
-const BUCKET = 'garments';
+const BUCKET = PHOTO_BUCKET;
+
 
 /** imagePath / cutoutPath are null once the user deleted the scan's images (closet delete / delete_scan). */
 export type ScanRow = { id: string; vision: VisionResult; imagePath?: string | null; cutoutPath?: string | null };
 export type NewScan = {
   userId: string; imagePath: string; cutoutPath: string; imageHash: string; vision: VisionResult;
-  fabricFinal: string; fabricSource: 'vision'; modelName: string; modelVersion: string;
+  fabricFinal: string; fabricSource: 'vision'; provider: Provider; modelName: string; modelVersion: string;
 };
 export type MatchRow = { kbEntryId: string; score: number };
 
@@ -79,6 +83,9 @@ export type AnalyzeResult =
   | { status: 400 | 422 | 429 | 503; body: { error: string } };
 
 const fail = (status: 400 | 422 | 429 | 503, error: string): AnalyzeResult => ({ status, body: { error } });
+
+/** A guest is an anonymous session: they may upload a photo, but it is analysed only once they have an account. */
+export const isGuest = (user: { is_anonymous?: boolean } | null | undefined) => user?.is_anonymous === true;
 
 /**
  * Premium users see every Recipe in full; everyone else only the free one. Recipe access follows
@@ -189,7 +196,8 @@ export async function runAnalyze(userId: string, input: unknown, deps: AnalyzeDe
   const newScan = (): NewScan => ({
     userId, imagePath, cutoutPath, imageHash: hash, vision,
     fabricFinal: vision.fabric_guess.value, fabricSource: 'vision',
-    modelName: GEMINI_VISION_MODEL, modelVersion: GEMINI_VISION_MODEL,
+    // Whoever answered (AI_PROFILE): prod -> openai, dev -> gemini, with the model that read the photo.
+    provider: jobModel('vision').provider, modelName: jobModel('vision').model, modelVersion: aiModels().profile,
   });
   const rejected = rejectReason(vision);
   if (rejected) {
@@ -258,13 +266,14 @@ export function supabaseScanRepo(): ScanRepo {
     isDemo: (userId) => loadIsDemo(db, userId),
     isPremium: (userId) => loadIsPremium(db, userId),
     async findByHash(userId, imageHash) {
-      const { data, error } = await db.from('scans').select('id, vision_json, image_path, cutout_path')
-        .eq('user_id', userId).eq('image_hash', imageHash).not('vision_json', 'is', null)
+      const { data, error } = await db.from('scans').select(`id, image_path, cutout_path, ${VISION_EMBED}`)
+        .eq('user_id', userId).eq('image_hash', imageHash).not('vision_output_id', 'is', null)
         .order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (error) throw error;
-      return data
+      const vision = embeddedVision(data);
+      return data && vision
         ? {
-            id: data.id as string, vision: data.vision_json as VisionResult,
+            id: data.id as string, vision,
             imagePath: (data.image_path as string | null) ?? null, cutoutPath: (data.cutout_path as string | null) ?? null,
           }
         : null;
@@ -281,13 +290,14 @@ export function supabaseScanRepo(): ScanRepo {
       return new Uint8Array(await data.arrayBuffer());
     },
     async insertScan(s) {
-      const { data, error } = await db.from('scans').insert({
-        user_id: s.userId, image_path: s.imagePath, cutout_path: s.cutoutPath, image_hash: s.imageHash,
-        vision_json: s.vision, model_name: s.modelName, model_version: s.modelVersion,
-        fabric_final: s.fabricFinal, fabric_source: s.fabricSource,
-      }).select('id').single();
+      // One transaction: the scan row plus its AI reading in ai_outputs (see 0011_ai_outputs.sql).
+      const { data, error } = await db.rpc('save_scan', {
+        p_user: s.userId, p_image_path: s.imagePath, p_cutout_path: s.cutoutPath, p_image_hash: s.imageHash,
+        p_vision: s.vision, p_provider: s.provider, p_model: s.modelName, p_version: s.modelVersion,
+        p_fabric_final: s.fabricFinal, p_fabric_source: s.fabricSource,
+      });
       if (error) throw error;
-      return data.id as string;
+      return data as string;
     },
     async attachImages(scanId, imagePath, cutoutPath) {
       const { error } = await db.from('scans').update({ image_path: imagePath, cutout_path: cutoutPath })

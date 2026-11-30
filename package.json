@@ -12,6 +12,9 @@
     "kb:review": "tsx --env-file=.env --conditions=react-server scripts/review-kb.ts",
     "seed:demo": "tsx --env-file=.env --conditions=react-server scripts/seed-demo.ts",
     "prescan": "tsx --env-file=.env --conditions=react-server scripts/prescan.ts",
+    "ai:smoke": "tsx --env-file=.env --conditions=react-server scripts/ai-smoke.ts",
+    "ai:compare": "tsx --env-file=.env --conditions=react-server scripts/ai-compare.ts",
+    "move:ai-images": "tsx --env-file=.env --conditions=react-server scripts/move-ai-images.ts",
     "gen:ring": "tsx --env-file=.env scripts/gen-home-ring.ts"
   },
   "dependencies": {

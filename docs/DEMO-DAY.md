@@ -13,24 +13,37 @@ Plain-language guide for the presenter. Work top to bottom. Commands are run in 
    5. `supabase/migrations/0005_grants.sql` (gives the API roles table access; without it every request fails with "permission denied", code 42501. RLS still decides which rows each user sees.)
    6. `supabase/migrations/0006_garments_bucket_limits.sql` (caps photo uploads at 5 MB, JPEG/PNG only)
    7. `supabase/migrations/0007_profile_fields.sql` (account display name; written only through `/api/profile`)
+   8. `supabase/migrations/0008_kb_result.sql` (what a recipe's finished piece looks like)
+   9. `supabase/migrations/0009_profile_email_account_type.sql` (profile `email` copied from the login, and `account_type`: `real`, `guest` or `demo`)
+   10. `supabase/migrations/0010_scan_output_accounts_only.sql` (guests can upload, but only accounts can read scan results, matches, corrections and guides)
+   11. `supabase/migrations/0011_ai_outputs.sql` (all AI output in its own `ai_outputs` table and `ai-images` bucket), then deploy the version that reads it, then `npm run move:ai-images -- --apply` to move existing Concept images into that bucket (not before the deploy: the older version reads them from `garments`)
+   12. `supabase/migrations/0012_drop_old_ai_columns.sql`: **only after** the app version that reads `ai_outputs` is deployed and checked (it removes the old AI columns)
 
    Either paste each file into the SQL editor and run it, or set `SUPABASE_DB_URL` in `.env` (Connect > Session pooler URI, with the database password) and run, for each file:
    `psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -1 -f supabase/migrations/<file>`
 3. **Turn on Anonymous sign-ins**: Supabase dashboard > Authentication > Sign In / Providers > enable "Allow anonymous sign-ins". Without this, visitors cannot use the app.
 4. **Storage bucket**: nothing to click. `0001_init.sql` creates the private `garments` bucket and its access rules. Just check it exists under Storage after migrating.
-5. **Get a Gemini API key** (Google AI Studio) **and turn on billing for its project.** The free tier allows only **20 requests per day per model**: every scan, guide and "Style me" is one request, so a single rehearsal uses it up (the app then answers "Our stylist is busy"). Also get an **OpenAI API key** (Concept images, `IMAGE_PROVIDER=openai`).
+5. **Get the API keys.** For the demo (`AI_PROFILE=prod`), get an **OpenAI API key**: every AI job then runs on OpenAI. For building (`AI_PROFILE=dev`), get a **Gemini API key** (Google AI Studio) **and turn on billing for its project**. The free tier allows only 20 requests per day per model, and **0 image generations**, so dev Concept images answer "busy" until billing is on.
 6. **Fill `.env`**: copy `.env.example` to `.env` and fill in:
    - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
    - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (same values as the URL and anon key above)
-   - `GEMINI_API_KEY`, and `OPENAI_API_KEY` (required whenever `IMAGE_PROVIDER=openai`)
-   - `IMAGE_PROVIDER=openai` (the Concept edits the scan photo with `gpt-image-1.5`, keeping the garment's colours and print; `gpt-image-2` draws from text only when no photo is left; Gemini image generation needs a paid quota and returns 429 on a free key)
+   - `OPENAI_API_KEY` (required when `AI_PROFILE=prod`) and/or `GEMINI_API_KEY` (required when `AI_PROFILE=dev`). The app names the missing key at startup. `IMAGE_PROVIDER` is retired; delete it from `.env`.
    - `DEMO_KEY`: a long random secret (30+ random characters). Anyone with it can sign in as the demo user, so do not share it.
    - `CRON_SECRET` (optional): a long random string. If set, the keep-alive job requires it (Vercel sends it automatically); if left unset, the job needs no auth.
+   - `AI_PROFILE=prod` for the demo: OpenAI for every job. Use `AI_PROFILE=dev` while building: Gemini for every job (gemini-3.5-flash-lite, low-quality Concept images). Any single model can be overridden on its own line. Which model does what, and why, is in [ai-models.md](ai-models.md).
+     | Job (prod) | Model | Median | Cost |
+     |---|---|---|---|
+     | Scan (garment reading) | gpt-6-luna | 2.6 s | ~$0.0003 |
+     | Care label | gpt-6-luna | 1.3–1.8 s | ~$0.0002 |
+     | Guide | gpt-5.4-mini | 2.4 s | ~$0.003 |
+     | Style me | gpt-6-luna | 1.7 s | ~$0.0001 |
+     | Concept (from photo / from text) | gpt-image-2.6-flare | 6.5 s / 5.8 s | ~$0.05 / ~$0.044 |
+   - Check the AI end to end with `npm run ai:smoke` (one run of every job for the current profile; needs photos in `tests/fixtures/ai/`).
    - `AI_TIMEOUT_MS=30000` and `RENDER_TIMEOUT_MS=50000` (leave as is; single AI calls were measured spiking near 20 s, and image generation needs the longer timeout)
    - `DEMO_USER_ID`: filled in the next step.
 7. **Create the demo account**: run `npm run seed:demo` (it only needs the Supabase variables; `DEMO_USER_ID` may still be blank). It prints a `DEMO_USER_ID`; copy it into `.env` (and later into Vercel). The demo user is created with the email `demo@revivo.local`, which `/demo` needs to sign you in. Optional: `npm run seed:demo -- --photos <folder>`.
 8. **Check the security rules once**: run `npm run test:smoke`. It reads `.env` and should pass. It **fails** (never skips) if the Supabase variables are missing; if it fails, stop and fix before going on.
-9. **Deploy to Vercel (the owner does this)**: import the repo, set the same env vars from `.env`, with `IMAGE_PROVIDER=openai`. `vercel.json` already schedules the daily keep-alive job (`/api/cron/keepalive`, 06:00 UTC).
+9. **Deploy to Vercel (the owner does this)**: import the repo, set the same env vars from `.env`, with `AI_PROFILE=prod`. `vercel.json` already schedules the daily keep-alive job (`/api/cron/keepalive`, 06:00 UTC).
 
 ## 2. Knowledge base
 
@@ -44,7 +57,7 @@ All history claims come from `content/kb/entries.csv` and only show once a team 
 
 ## 3. The day before
 
-1. In Vercel, set `IMAGE_PROVIDER=openai` (make sure `OPENAI_API_KEY` is set) and **redeploy**. Use the same value in `.env` so `prescan` uses the same provider.
+1. In Vercel, set `AI_PROFILE=prod` (make sure `OPENAI_API_KEY` is set) and **redeploy**. Use the same value in `.env` so `prescan` warms the same provider: demo-cache entries are per provider, so answers cached under `dev` are not used under `prod`.
 2. On the **laptop** and the **phone**, open `https://<your-site>/demo?key=<DEMO_KEY>`. It signs you in as the demo user and goes to the home page.
 3. Upload **each stage photo once** in `/scan`, through the real app, **on the exact device and browser you will present from** (the browser resizes and re-encodes uploads, so a different phone or browser can produce different image bytes and miss the cache). If you might present from both the laptop and the phone, upload each photo on both. Background removal runs on the GPU in a background worker (the page stays responsive) and its ~111 MB model starts downloading as soon as `/scan` opens, so **open `/scan` a minute before you upload**. It gives up after 12 s and uses the original photo, so a slow network cannot hang an upload.
 4. Run `npm run prescan`. It pre-generates the free guide and concept image for the demo account's scans (`-- --scan <id>` for just one). Check its last line: **"images warmed" must equal the number of scans**. If it is lower, run it again (guides and images already stored are reused, not regenerated).

@@ -1,19 +1,23 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const h = vi.hoisted(() => ({
   generate: vi.fn(),
   edit: vi.fn(),
   geminiGen: vi.fn(),
-  env: { IMAGE_PROVIDER: 'openai' as 'openai' | 'gemini', OPENAI_API_KEY: 'o', GEMINI_API_KEY: 'g' },
+  env: { OPENAI_API_KEY: 'o', GEMINI_API_KEY: 'g' } as Record<string, string>,
 }));
 vi.mock('openai', () => ({
   default: class { images = { generate: h.generate, edit: h.edit }; },
   toFile: async (data: Uint8Array, name: string, opts: { type: string }) => ({ name, type: opts.type, size: data.length }),
 }));
 vi.mock('@google/genai', () => ({ GoogleGenAI: class { models = { generateContent: h.geminiGen }; } }));
-vi.mock('@/lib/env', () => ({ getEnv: () => h.env, getEnvFor: () => h.env }));
+vi.mock('@/lib/env', () => ({ getEnv: () => h.env, getEnvFor: () => h.env, requireAiKey: (k: string) => h.env[k] }));
 
-import { generateConceptImage, OPENAI_IMAGE_MODEL, OPENAI_EDIT_MODEL } from '@/lib/ai/imageGen';
+import { generateConceptImage } from '@/lib/ai/imageGen';
+import { PROFILES } from '@/lib/ai/models';
+
+const OPENAI_EDIT_MODEL = PROFILES.prod.openaiImageEdit;
+const OPENAI_IMAGE_MODEL = PROFILES.prod.openaiImageText;
 import { AiRateLimitError } from '@/lib/ai/errors';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { KbEntry } from '@/lib/domain/types';
@@ -29,10 +33,13 @@ const recipe: KbEntry = { id: 'r', kind: 'redesign', title: 'Tote', body: 'b', t
 const photo = new Uint8Array([9, 9, 9]);
 const b64 = Buffer.from([1, 2, 3]).toString('base64');
 
+const saved = { ...process.env };
 beforeEach(() => {
   h.generate.mockReset(); h.edit.mockReset(); h.geminiGen.mockReset();
-  h.env.IMAGE_PROVIDER = 'openai';
+  process.env = { ...saved, AI_PROFILE: 'prod' };
+  for (const k of ['OPENAI_IMAGE_EDIT_MODEL', 'OPENAI_IMAGE_TEXT_MODEL', 'IMAGE_QUALITY']) delete process.env[k];
 });
+afterEach(() => { process.env = { ...saved }; });
 
 describe('generateConceptImage with the scan photo (OpenAI)', () => {
   it('edits the photo instead of drawing from text, in one call', async () => {
@@ -44,19 +51,26 @@ describe('generateConceptImage with the scan photo (OpenAI)', () => {
     const params = h.edit.mock.calls[0][0];
     // Measured 2026-11-24 on the NY tee: gpt-image-2 kept the print but took 91 s (over the 50 s render
     // limit) and rejects input_fidelity; gpt-image-1.5 at high fidelity kept it as well in 10 s.
-    expect(OPENAI_EDIT_MODEL).toBe('gpt-image-1.5');
     expect(params).toMatchObject({ model: OPENAI_EDIT_MODEL, size: '1024x1024', quality: 'medium' });
     expect(params.image).toMatchObject({ name: 'garment.jpg', type: 'image/jpeg', size: 3 });
     expect(params.prompt).toMatch(/the garment in the photo/i);
     expect(params.prompt).toContain('A flat bag with two handles.');
   });
 
-  it('pays for high input fidelity only when there is a print to keep', async () => {
+  it('pays for high input fidelity only when there is a print to keep (gpt-image-1.5 takes the setting)', async () => {
+    process.env.OPENAI_IMAGE_EDIT_MODEL = 'gpt-image-1.5';
     h.edit.mockResolvedValue({ data: [{ b64_json: b64 }] });
     await generateConceptImage(printed, recipe, photo);
     await generateConceptImage(plain, recipe, photo);
     expect(h.edit.mock.calls[0][0].input_fidelity).toBe('high');
     expect(h.edit.mock.calls[1][0].input_fidelity).toBe('low');
+  });
+
+  it('models after gpt-image-1.5 reject input_fidelity, so it is not sent to them', async () => {
+    process.env.OPENAI_IMAGE_EDIT_MODEL = 'gpt-image-2';
+    h.edit.mockResolvedValue({ data: [{ b64_json: b64 }] });
+    await generateConceptImage(printed, recipe, photo);
+    expect(h.edit.mock.calls[0][0]).not.toHaveProperty('input_fidelity');
   });
 
   it('without a photo (deleted images), draws from the description', async () => {
@@ -83,7 +97,7 @@ describe('generateConceptImage with the scan photo (OpenAI)', () => {
 
 describe('generateConceptImage with the scan photo (Gemini)', () => {
   it('sends the photo inline with the brief', async () => {
-    h.env.IMAGE_PROVIDER = 'gemini';
+    process.env.AI_PROFILE = 'dev';
     h.geminiGen.mockResolvedValue({ candidates: [{ content: { parts: [{ inlineData: { data: b64 } }] } }] });
     await generateConceptImage(printed, recipe, photo);
     const parts = h.geminiGen.mock.calls[0][0].contents[0].parts;

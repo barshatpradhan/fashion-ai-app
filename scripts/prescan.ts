@@ -7,6 +7,7 @@
  */
 import { getEnvFor } from '@/lib/env';
 import { adminClient } from '@/lib/db/admin';
+import { VISION_EMBED, embeddedVision } from '@/lib/db/aiOutputs';
 import { runAnalyze, defaultAnalyzeDeps } from '@/lib/db/scans';
 import { runGuide, runRender, defaultGuideDeps } from '@/lib/db/guides';
 import { pickGarmentScans, scanArg, summaryLine } from '@/lib/demo/prescan';
@@ -14,10 +15,14 @@ import { pickGarmentScans, scanArg, summaryLine } from '@/lib/demo/prescan';
 async function main() {
   const userId = getEnvFor(['DEMO_USER_ID']).DEMO_USER_ID;
   const only = scanArg(process.argv);
-  const { data, error } = await adminClient().from('scans').select('id, image_path, cutout_path, vision_json')
+  const { data, error } = await adminClient().from('scans').select(`id, image_path, cutout_path, ${VISION_EMBED}`)
     .eq('user_id', userId).order('created_at', { ascending: true });
   if (error) throw new Error(error.message);
-  const scans = pickGarmentScans(data ?? [], only);
+  const rows = (data ?? []).map((r) => ({
+    id: r.id as string, image_path: r.image_path as string, cutout_path: (r.cutout_path as string | null) ?? null,
+    vision_json: embeddedVision(r),
+  }));
+  const scans = pickGarmentScans(rows, only);
   const analyzeDeps = defaultAnalyzeDeps();
   const guideDeps = defaultGuideDeps();
   const s = { found: scans.length, guides: 0, images: 0, failures: 0 };

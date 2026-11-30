@@ -1,5 +1,7 @@
 import 'server-only';
 import { adminClient } from '@/lib/db/admin';
+import { VISION_EMBED, embeddedVision } from '@/lib/db/aiOutputs';
+import { PHOTO_BUCKET, byBucket } from '@/lib/db/buckets';
 import { SCAN_ERRORS, listCorrectionRows } from '@/lib/db/scans';
 import {
   spendCredit, refundCredit, adminCreditRepo, OutOfCreditsError, ConcurrentSpendError,
@@ -21,7 +23,6 @@ export const CLOSET_ERRORS = {
   busy: 'concurrent_spend',
 } as const;
 
-const BUCKET = 'garments';
 const SIGNED_URL_TTL_S = 60 * 10;
 const MAX_TAGS = 20;
 const MAX_NAME = 60;
@@ -411,14 +412,15 @@ export function supabaseClosetRepo(): ClosetRepo {
   return {
     async loadScan(scanId) {
       const { data, error } = await db.from('scans')
-        .select('id, user_id, vision_json, fabric_final, image_path, cutout_path').eq('id', scanId).maybeSingle();
+        .select(`id, user_id, fabric_final, image_path, cutout_path, ${VISION_EMBED}`).eq('id', scanId).maybeSingle();
       if (error) {
         if (isBadUuid(error)) return null;
         throw error;
       }
-      if (!data || !data.vision_json) return null;
+      const vision = embeddedVision(data);
+      if (!data || !vision) return null;
       return {
-        id: data.id as string, userId: data.user_id as string, vision: data.vision_json as VisionResult,
+        id: data.id as string, userId: data.user_id as string, vision,
         fabricFinal: (data.fabric_final as string | null) ?? null,
         imagePath: (data.image_path as string | null) ?? null, cutoutPath: (data.cutout_path as string | null) ?? null,
       };
@@ -485,14 +487,20 @@ export function supabaseClosetRepo(): ClosetRepo {
       if (error) throw error;
     },
     async removeObjects(paths) {
-      const { error } = await db.storage.from(BUCKET).remove(paths);
+      // Only the user's own photos. A Concept image (ai-images) belongs to its guide and stays.
+      const photos = byBucket(paths).get(PHOTO_BUCKET) ?? [];
+      if (!photos.length) return;
+      const { error } = await db.storage.from(PHOTO_BUCKET).remove(photos);
       if (error) throw error;
     },
     async signedUrls(paths) {
-      const { data, error } = await db.storage.from(BUCKET).createSignedUrls(paths, SIGNED_URL_TTL_S);
-      if (error) throw error;
+      // A made-this piece can show its Concept image, which lives in the ai-images bucket.
       const out: Record<string, string> = {};
-      for (const d of data ?? []) if (d.path && d.signedUrl && !d.error) out[d.path] = d.signedUrl;
+      for (const [bucket, group] of byBucket(paths)) {
+        const { data, error } = await db.storage.from(bucket).createSignedUrls(group, SIGNED_URL_TTL_S);
+        if (error) throw error;
+        for (const d of data ?? []) if (d.path && d.signedUrl && !d.error) out[d.path] = d.signedUrl;
+      }
       return out;
     },
   };

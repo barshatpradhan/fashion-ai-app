@@ -1,5 +1,6 @@
 import 'server-only';
 import { adminClient } from '@/lib/db/admin';
+import { VISION_EMBED, embeddedVision } from '@/lib/db/aiOutputs';
 import {
   SCAN_ERRORS, FABRIC_CONFIRM_THRESHOLD, toMatchRows, toKbEntry, listCorrectionRows, hasFullRecipeAccess,
   loadIsDemo, loadIsPremium, type MatchRow,
@@ -107,16 +108,17 @@ export function supabaseCorrectionRepo(): CorrectionRepo {
   const db = adminClient();
   return {
     async loadScan(scanId) {
-      const { data, error } = await db.from('scans').select('id, user_id, vision_json, fabric_final')
+      const { data, error } = await db.from('scans').select(`id, user_id, fabric_final, ${VISION_EMBED}`)
         .eq('id', scanId).maybeSingle();
       if (error) {
         if (error.code === '22P02') return null; // malformed uuid
         throw error;
       }
-      if (!data || !data.vision_json) return null;
+      const vision = embeddedVision(data);
+      if (!data || !vision) return null;
       return {
         id: data.id as string, userId: data.user_id as string,
-        vision: data.vision_json as VisionResult, fabricFinal: (data.fabric_final as string | null) ?? null,
+        vision, fabricFinal: (data.fabric_final as string | null) ?? null,
       };
     },
     listCorrections: (scanId) => listCorrectionRows(db, scanId),
@@ -142,7 +144,8 @@ export function supabaseCorrectionRepo(): CorrectionRepo {
       if (error) throw error;
     },
     async outdateGuides(scanId) {
-      const { error } = await db.from('guides').update({ outdated: true, after_image_path: null, image_provider: null })
+      // The guide text and Concept stay in ai_outputs as history; the guide just stops pointing at the image.
+      const { error } = await db.from('guides').update({ outdated: true, image_output_id: null })
         .eq('scan_id', scanId);
       if (error) throw error;
     },

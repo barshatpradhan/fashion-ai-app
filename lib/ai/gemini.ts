@@ -1,14 +1,11 @@
 import { GoogleGenAI } from '@google/genai';
-import { getEnvFor } from '@/lib/env';
+import { requireAiKey } from '@/lib/env';
 import { mapSdkError } from '@/lib/ai/errors';
 
-// gemini-2.5-flash is closed to new API keys (404). 3.5-flash verified live 2026-11-23.
-export const GEMINI_VISION_MODEL = 'gemini-3.5-flash';
-export const GEMINI_TEXT_MODEL = 'gemini-3.5-flash';
-export const GEMINI_IMAGE_MODEL = 'gemini-2.5-flash-image';
+// Model names live in lib/ai/models.ts (switch with AI_PROFILE in .env).
 
 export function geminiClient(): GoogleGenAI {
-  return new GoogleGenAI({ apiKey: getEnvFor(['GEMINI_API_KEY']).GEMINI_API_KEY });
+  return new GoogleGenAI({ apiKey: requireAiKey('GEMINI_API_KEY') });
 }
 
 type GenerateParams = Parameters<GoogleGenAI['models']['generateContent']>[0];

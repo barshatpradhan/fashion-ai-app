@@ -11,9 +11,11 @@ import { withGuard } from '@/lib/ai/guard';
 import { AiRateLimitError, AiBadOutputError, AiTimeoutError } from '@/lib/ai/errors';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { KbEntry, Confirmed } from '@/lib/domain/types';
+import { aiModels, jobModel } from '@/lib/ai/models';
+import { AI_BUCKET, PHOTO_BUCKET, bucketFor, conceptPath } from '@/lib/db/buckets';
+import { GUIDE_EMBED, embeddedGuideText, embeddedConcept } from '@/lib/db/aiOutputs';
 
 export const GUIDE_ERRORS = { notFound: 'not_found', premiumRequired: 'premium_required' } as const;
-const BUCKET = 'garments';
 const SIGNED_URL_TTL_S = 60 * 10;
 
 export type GuideBody = { steps: string[]; tools: string[]; historyRefs: string[] };
@@ -31,7 +33,7 @@ export interface GuideRepo extends CorrectionRepo {
   /** Insert or replace the guide text for (scan, recipe); clears `outdated`. Keeps any stored image. */
   saveGuide(scanId: string, kbEntryId: string, body: GuideBody): Promise<void>;
   /** Record the image on the guide row, creating an outdated placeholder row if none exists yet. */
-  saveImage(scanId: string, kbEntryId: string, path: string, provider: string): Promise<void>;
+  saveImage(scanId: string, kbEntryId: string, path: string, provider: string, model?: string | null): Promise<void>;
   upload(path: string, png: Uint8Array): Promise<void>;
   /** The scan's original photo (never the cut-out), or null when its images were deleted. */
   scanPhoto(scanId: string): Promise<Uint8Array | null>;
@@ -43,6 +45,8 @@ export type GuideDeps = {
   write: (v: VisionResult, recipe: KbEntry, history: KbEntry[]) => Promise<GuideBody>;
   generateImage: (v: VisionResult, recipe: KbEntry, photo: Uint8Array | null) => Promise<Uint8Array>;
   imageProvider: string;
+  /** The image model that runs for this provider, with or without the scan photo (recorded in ai_outputs). */
+  imageModel?: (withPhoto: boolean) => string;
   /** Text (guide writer) timeout. */
   timeoutMs: number;
   /** Image generation timeout: separate and longer (image models often exceed the text timeout). */
@@ -148,8 +152,9 @@ export async function runRender(userId: string, input: unknown, deps: GuideDeps)
   const stored = await repo.getGuide(r.scanId, r.recipe.id);
   if (stored && isCurrentConcept(stored)) return { status: 200, body: { imageUrl: await repo.signedUrl(stored.afterImagePath!) } };
 
-  const path = `${userId}/concept-${r.scanId}-${r.recipe.id}.png`;
+  const path = conceptPath(userId, r.scanId, r.recipe.id);
   let savedPath: string;
+  let model: string | null = null;
   try {
     // Only the path (a string) goes through the JSON-only demo cache, never the image bytes.
     savedPath = await deps.guard(
@@ -157,6 +162,7 @@ export async function runRender(userId: string, input: unknown, deps: GuideDeps)
       async () => {
         // The real garment goes to the image model, so the Concept keeps its colours and print.
         const photo = await repo.scanPhoto(r.scanId).catch(() => null);
+        model = deps.imageModel?.(photo !== null) ?? null;
         const png = await deps.generateImage(correctedVision(r), r.recipe, photo);
         await repo.upload(path, png);
         return path;
@@ -167,56 +173,57 @@ export async function runRender(userId: string, input: unknown, deps: GuideDeps)
     if (isAiError(err)) return fail(503, SCAN_ERRORS.aiBusy);
     throw err;
   }
-  await repo.saveImage(r.scanId, r.recipe.id, savedPath, `${deps.imageProvider}:${CONCEPT_VERSION}`);
+  await repo.saveImage(r.scanId, r.recipe.id, savedPath, `${deps.imageProvider}:${CONCEPT_VERSION}`, model);
   return { status: 200, body: { imageUrl: await repo.signedUrl(savedPath) } };
 }
 
+const EMPTY_BODY: GuideBody = { steps: [], tools: [], historyRefs: [] };
+
+/** Guide text and Concept images are AI output: stored in ai_outputs and the ai-images bucket (0011). */
 export function supabaseGuideRepo(): GuideRepo {
   const db = adminClient();
   const base = supabaseCorrectionRepo();
   const find = async (scanId: string, kbEntryId: string): Promise<StoredGuide | null> => {
-    const { data, error } = await db.from('guides').select('id, body, after_image_path, image_provider, outdated')
+    const { data, error } = await db.from('guides').select(`id, outdated, ${GUIDE_EMBED}`)
       .eq('scan_id', scanId).eq('kb_entry_id', kbEntryId).order('id').limit(1).maybeSingle();
     if (error) throw error;
-    return data
-      ? {
-          id: data.id as string, body: data.body as GuideBody,
-          afterImagePath: (data.after_image_path as string | null) ?? null, imageProvider: (data.image_provider as string | null) ?? null, outdated: data.outdated === true,
-        }
-      : null;
+    if (!data) return null;
+    const concept = embeddedConcept(data);
+    return {
+      id: data.id as string, body: embeddedGuideText<GuideBody>(data) ?? EMPTY_BODY,
+      afterImagePath: concept?.path ?? null, imageProvider: concept?.provider ?? null, outdated: data.outdated === true,
+    };
   };
   return {
     ...base,
     getGuide: find,
     async saveGuide(scanId, kbEntryId, body) {
-      const existing = await find(scanId, kbEntryId);
-      const res = existing
-        ? await db.from('guides').update({ body, outdated: false }).eq('id', existing.id)
-        : await db.from('guides').insert({ scan_id: scanId, kb_entry_id: kbEntryId, body, outdated: false });
-      if (res.error) throw res.error;
+      // Whoever answers now (AI_PROFILE) is recorded with the text: prod -> openai, dev -> gemini.
+      const { provider, model } = jobModel('guide');
+      const { error } = await db.rpc('save_guide_text', {
+        p_scan: scanId, p_kb: kbEntryId, p_body: body, p_provider: provider, p_model: model, p_version: aiModels().profile,
+      });
+      if (error) throw error;
     },
-    async saveImage(scanId, kbEntryId, path, provider) {
-      const existing = await find(scanId, kbEntryId);
-      const res = existing
-        ? await db.from('guides').update({ after_image_path: path, image_provider: provider }).eq('id', existing.id)
-        : await db.from('guides').insert({
-            scan_id: scanId, kb_entry_id: kbEntryId, body: { steps: [], tools: [], historyRefs: [] },
-            after_image_path: path, image_provider: provider, outdated: true,
-          });
-      if (res.error) throw res.error;
+    async saveImage(scanId, kbEntryId, path, provider, model) {
+      const [name, version] = provider.split(':');
+      const { error } = await db.rpc('save_concept_image', {
+        p_scan: scanId, p_kb: kbEntryId, p_path: path, p_provider: name, p_model: model ?? null, p_version: version ?? null,
+      });
+      if (error) throw error;
     },
     async scanPhoto(scanId) {
       const { data, error } = await db.from('scans').select('image_path').eq('id', scanId).maybeSingle();
       if (error || !data?.image_path) return null;
-      const file = await db.storage.from(BUCKET).download(data.image_path as string);
+      const file = await db.storage.from(PHOTO_BUCKET).download(data.image_path as string);
       return file.data ? new Uint8Array(await file.data.arrayBuffer()) : null;
     },
     async upload(path, png) {
-      const { error } = await db.storage.from(BUCKET).upload(path, png, { contentType: 'image/png', upsert: true });
+      const { error } = await db.storage.from(AI_BUCKET).upload(path, png, { contentType: 'image/png', upsert: true });
       if (error) throw error;
     },
     async signedUrl(path) {
-      const { data, error } = await db.storage.from(BUCKET).createSignedUrl(path, SIGNED_URL_TTL_S);
+      const { data, error } = await db.storage.from(bucketFor(path)).createSignedUrl(path, SIGNED_URL_TTL_S);
       if (error || !data) throw error ?? new Error('sign failed');
       return data.signedUrl;
     },
@@ -224,9 +231,12 @@ export function supabaseGuideRepo(): GuideRepo {
 }
 
 export function defaultGuideDeps(): GuideDeps {
-  const e = getEnvFor(['IMAGE_PROVIDER', 'AI_TIMEOUT_MS', 'RENDER_TIMEOUT_MS']);
+  const e = getEnvFor(['AI_TIMEOUT_MS', 'RENDER_TIMEOUT_MS']);
   return {
     repo: supabaseGuideRepo(), write: writeGuide, generateImage: generateConceptImage,
-    imageProvider: e.IMAGE_PROVIDER, timeoutMs: e.AI_TIMEOUT_MS, renderTimeoutMs: e.RENDER_TIMEOUT_MS, guard: withGuard,
+    // The profile's provider makes the Concept: recorded as "<provider>:<concept version>" with its model.
+    imageProvider: aiModels().provider,
+    imageModel: (withPhoto) => jobModel(withPhoto ? 'conceptEdit' : 'conceptText').model,
+    timeoutMs: e.AI_TIMEOUT_MS, renderTimeoutMs: e.RENDER_TIMEOUT_MS, guard: withGuard,
   };
 }

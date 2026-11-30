@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { loadRecentScans, type RecentScansClient } from '@/lib/ui/recentScans';
 
-type Row = { id: string; image_path: string; cutout_path: string | null; image_hash: string | null; vision_json: unknown };
+type Row = { id: string; image_path: string; cutout_path: string | null; image_hash: string | null; vision?: unknown };
 
 function fake(rows: Row[] | null, opts: { selectError?: boolean; signError?: boolean } = {}) {
   const calls: { limit?: number; signed?: string[] } = {};
@@ -20,7 +20,7 @@ function fake(rows: Row[] | null, opts: { selectError?: boolean; signError?: boo
 }
 
 const row = (id: string, hash: string | null, cutout: string | null, type = 'denim jacket'): Row => ({
-  id, image_path: `u/${id}.jpg`, cutout_path: cutout, image_hash: hash, vision_json: { garment_type: type },
+  id, image_path: `u/${id}.jpg`, cutout_path: cutout, image_hash: hash, vision: { output: { garment_type: type } },
 });
 
 describe('loadRecentScans', () => {
@@ -43,7 +43,7 @@ describe('loadRecentScans', () => {
   });
 
   it('skips rows without a hash or a readable vision result', async () => {
-    const rows = [row('a', null, null), { ...row('b', 'h2', null), vision_json: null }, row('c', 'h3', null)];
+    const rows = [row('a', null, null), { ...row('b', 'h2', null), vision: null }, row('c', 'h3', null)];
     const out = await loadRecentScans(fake(rows).client, 6);
     expect(out.map((r) => r.id)).toEqual(['c']);
   });

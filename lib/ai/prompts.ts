@@ -1,0 +1,92 @@
+/**
+ * The instructions and the final checks every AI job shares, whichever provider answers. Providers only
+ * transport: same prompt in, same zod validation out, so dev (Gemini) and prod (OpenAI) follow one set of rules.
+ */
+import { z } from 'zod';
+import { AiBadOutputError } from '@/lib/ai/errors';
+import { parseVision, VisionParseError, type VisionResult } from '@/lib/ai/visionSchema';
+import { NAMED_STYLES, GENERIC_TAGS, FABRICS } from '@/lib/domain/vocabulary';
+import type { KbEntry, Garment, StyleProfile } from '@/lib/domain/types';
+
+export type CareLabel = { fabric: string | null; text: string };
+export type GuideBody = { steps: string[]; tools: string[]; historyRefs: string[] };
+
+export const VISION_PROMPT = `You describe a single clothing item from a photo.
+Rules:
+- Describe observable features only: what you can literally see (shape, parts, colors, pattern, fabric appearance, visible construction).
+- Do NOT make any claim about history, origin, culture, era, or brand. Do not mention stores or shopping.
+- "image_quality": "blurry" if the garment is too out of focus to see its details, "too_dark" if it is too dark or underexposed to see them, otherwise "clear". Judge the garment, not the background.
+- If no garment is visible, set "is_garment" to false.
+- "tags": choose ONLY from this list, lowercase, written exactly as listed: ${[...NAMED_STYLES, ...GENERIC_TAGS].join(', ')}.
+- "fabric_guess.value": choose ONLY from this list, lowercase, exactly as listed: ${FABRICS.join(', ')}.
+- "named_styles": each "style" must be ONLY one of: ${NAMED_STYLES.join(', ')} (lowercase, exactly as listed), with a "confidence" from 0 to 1. Omit styles you do not see.
+- "colors": every visible colour with a "#rrggbb" hex.
+Return JSON with keys: is_garment (boolean), image_quality (clear|blurry|too_dark), garment_type (string), category (top|bottom|dress|outerwear|accessory|other), parts (object of part name to short description), pattern (string), colors ([{name, hex}]), fabric_guess ({value, confidence 0-1, alternatives[]}), condition_notes (string), visible_techniques (string[]), tags (string[]), named_styles ([{style, confidence}]).`;
+
+export const CARE_PROMPT = `Read the care label in this photo. Return JSON {"fabric": string|null, "text": string}.
+"text" is the label text exactly as printed. "fabric" is the main fabric, lowercase, chosen ONLY from: ${FABRICS.join(', ')}; use null if not stated or not in the list.`;
+
+export function guidePrompt(v: VisionResult, recipe: KbEntry, history: KbEntry[]): string {
+  return `Write a short, friendly redesign guide for the garment below using ONLY the given entries.
+Rules:
+- Do not add any new facts beyond the entries provided.
+- Use plain language. No sewing jargon: explain any technique in everyday words.
+- Never mention stores, shopping, buying, or brands.
+- "historyRefs" must list only ids of the history entries below that you actually used.
+Garment: ${JSON.stringify({ type: v.garment_type, pattern: v.pattern, fabric: v.fabric_guess.value, colors: v.colors })}
+Recipe entry: ${JSON.stringify({ id: recipe.id, title: recipe.title, body: recipe.body, steps: recipe.steps, tools: recipe.tools })}
+History entries: ${JSON.stringify(history.map((h) => ({ id: h.id, title: h.title, body: h.body })))}
+Return JSON {"steps": string[], "tools": string[], "historyRefs": string[]}.`;
+}
+
+export function stylePrompt(closet: Garment[], profile: StyleProfile, occasion?: string): string {
+  return `Suggest 3 outfits using ONLY garments from this closet, referencing them by id.
+Rules:
+- Each outfit uses 2 to 4 different garments.
+- If any garment has "upcycled": true, every outfit must include at least one of them.
+- Respect the style profile and avoid the listed colors.
+- Never mention stores, shopping, buying, brands or links.
+- Do NOT make any claim about history, origin, culture, era, decades, designers, or brands. Describe only colours, shapes, layering and the occasion.
+Closet: ${JSON.stringify(closet.map((g) => ({ id: g.id, name: g.name, category: g.category, tags: g.tags, upcycled: g.isUpcycled })))}
+Style profile: ${JSON.stringify(profile)}
+Occasion: ${occasion ?? 'everyday'}
+Return JSON {"looks": [{"name": string, "garmentIds": string[], "reason": string}]} where "reason" is one short sentence.`;
+}
+
+/** Parse a JSON answer; anything unreadable is the provider's bad output. */
+export function jsonOrBad(text: string | null | undefined, what: string): unknown {
+  try {
+    return JSON.parse(text ?? '');
+  } catch (cause) {
+    throw new AiBadOutputError(`${what} output is not valid JSON`, { cause });
+  }
+}
+
+export function finishVision(raw: unknown): VisionResult {
+  try {
+    return parseVision(raw);
+  } catch (err) {
+    if (err instanceof VisionParseError) throw new AiBadOutputError(err.message, { cause: err });
+    throw err;
+  }
+}
+
+export function finishCareLabel(raw: unknown): CareLabel {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as { fabric?: unknown; text?: unknown };
+  const fabric = typeof r.fabric === 'string' && (FABRICS as readonly string[]).includes(r.fabric) ? r.fabric : null;
+  return { fabric, text: typeof r.text === 'string' ? r.text : '' };
+}
+
+const guideSchema = z.object({
+  steps: z.array(z.string()).default([]),
+  tools: z.array(z.string()).default([]),
+  historyRefs: z.array(z.string()).default([]),
+});
+
+/** The guide as written, keeping only history refs that point at entries we actually gave it. */
+export function finishGuide(raw: unknown, history: KbEntry[]): GuideBody {
+  const parsed = guideSchema.safeParse(raw);
+  if (!parsed.success) throw new AiBadOutputError('Guide output failed schema', { cause: parsed.error });
+  const allowed = new Set(history.map((h) => h.id));
+  return { ...parsed.data, historyRefs: parsed.data.historyRefs.filter((id) => allowed.has(id)) };
+}

@@ -14,11 +14,11 @@ vi.mock('@/lib/db/admin', () => ({
 import { supabaseCorrectionRepo } from '@/lib/db/corrections';
 
 describe('outdateGuides', () => {
-  it('marks guides outdated and clears the stored concept image and provider', async () => {
+  it('marks guides outdated and unlinks the Concept image (kept in ai_outputs as history)', async () => {
     await supabaseCorrectionRepo().outdateGuides('scan-1');
     expect(calls).toEqual([{
       table: 'guides', col: 'scan_id', val: 'scan-1',
-      patch: { outdated: true, after_image_path: null, image_provider: null },
+      patch: { outdated: true, image_output_id: null },
     }]);
   });
 });

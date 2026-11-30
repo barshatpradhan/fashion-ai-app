@@ -12,14 +12,14 @@ const valid = {
 };
 
 describe('parseEnv', () => {
-  it('defaults IMAGE_PROVIDER to gemini, AI_TIMEOUT_MS to 30000 and RENDER_TIMEOUT_MS to 50000', () => {
-    const e = parseEnv({ ...valid, IMAGE_PROVIDER: undefined });
-    expect(e.IMAGE_PROVIDER).toBe('gemini');
+  it('defaults AI_PROFILE to prod, AI_TIMEOUT_MS to 30000 and RENDER_TIMEOUT_MS to 50000', () => {
+    const e = parseEnv({ ...valid });
+    expect(e.AI_PROFILE).toBe('prod');
     expect(e.AI_TIMEOUT_MS).toBe(30000);
     expect(e.RENDER_TIMEOUT_MS).toBe(50000);
   });
-  it('requires OPENAI_API_KEY when IMAGE_PROVIDER is openai', () => {
-    expect(() => parseEnv({ ...valid, IMAGE_PROVIDER: 'openai', OPENAI_API_KEY: undefined })).toThrow(/OPENAI_API_KEY/);
+  it('requires OPENAI_API_KEY when AI_PROFILE is prod', () => {
+    expect(() => parseEnv({ ...valid, AI_PROFILE: 'prod', OPENAI_API_KEY: undefined })).toThrow(/OPENAI_API_KEY/);
   });
 });
 
@@ -32,8 +32,8 @@ describe('parseEnvFor (per-use validation)', () => {
   it('still rejects a missing requested key, naming it', () => {
     expect(() => parseEnvFor({ SUPABASE_URL: 'u' }, ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'])).toThrow(/SUPABASE_SERVICE_ROLE_KEY/);
   });
-  it('applies defaults and the openai rule when IMAGE_PROVIDER is requested', () => {
+  it('applies defaults, and the profile key rule when AI_PROFILE is requested', () => {
     expect(parseEnvFor({}, ['AI_TIMEOUT_MS', 'RENDER_TIMEOUT_MS'])).toEqual({ AI_TIMEOUT_MS: 30000, RENDER_TIMEOUT_MS: 50000 });
-    expect(() => parseEnvFor({ IMAGE_PROVIDER: 'openai' }, ['IMAGE_PROVIDER'])).toThrow(/OPENAI_API_KEY/);
+    expect(() => parseEnvFor({ AI_PROFILE: 'prod' }, ['AI_PROFILE'])).toThrow(/OPENAI_API_KEY/);
   });
 });

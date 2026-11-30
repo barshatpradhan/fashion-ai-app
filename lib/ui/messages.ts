@@ -18,6 +18,7 @@ export const MESSAGES = {
   notActive: 'This piece has already been transformed.',
   scanInUse: 'This scan is still used by a piece in your closet.',
   unauthorized: 'Your session ended. Reload the page to continue.',
+  accountRequired: 'Create a free account to see this.',
 } as const;
 
 /** Outcomes the user caused or can fix by retrying: shown as a message, logged as a warning, not an error. */
@@ -63,6 +64,8 @@ export function messageForError(code: string | null | undefined, context?: 'guid
       return MESSAGES.scanInUse;
     case 'unauthorized':
       return MESSAGES.unauthorized;
+    case 'account_required':
+      return MESSAGES.accountRequired;
     case 'image_not_found':
     case 'server_error':
     default:
