@@ -12,6 +12,8 @@ import { AllowanceBadge } from '@/components/AllowanceBadge';
 import { LooksCarousel } from '@/components/LooksCarousel';
 import { UpgradeButton } from '@/components/UpgradeButton';
 import { Button } from '@/components/Button';
+import { LoadingMark } from '@/components/LoadingMark';
+import ld from '@/components/loading.module.css';
 import ui from '@/components/ui.module.css';
 import c from '@/components/closet.module.css';
 import l from '@/components/looks.module.css';
@@ -127,10 +129,7 @@ export default function WosPage() {
       ) : null}
 
       {load.kind === 'loading' ? (
-        <p className={ui.status} role="status" aria-live="polite">
-          <span className={ui.pulse} aria-hidden="true" />
-          Opening your closet…
-        </p>
+        <div className={ld.inline}><LoadingMark label="Opening your closet" /></div>
       ) : null}
       {load.kind === 'error' ? <p className={ui.error} role="alert">We couldn&apos;t open your closet. Please refresh the page.</p> : null}
 

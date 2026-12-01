@@ -10,6 +10,8 @@ import { MadeThis } from '@/components/MadeThis';
 import type { KbEntry } from '@/lib/domain/types';
 import { UpgradeButton } from '@/components/UpgradeButton';
 import { Badge } from '@/components/Badge';
+import { LoadingMark } from '@/components/LoadingMark';
+import ld from '@/components/loading.module.css';
 import ui from '@/components/ui.module.css';
 import g from '@/components/guide.module.css';
 
@@ -103,10 +105,7 @@ export default function GuidePage() {
   return (
     <main className={ui.page}>
       {load.kind === 'loading' ? (
-        <p className={ui.status} role="status" aria-live="polite">
-          <span className={ui.pulse} aria-hidden="true" />
-          Writing your guide…
-        </p>
+        <div className={ld.inline}><LoadingMark label="Writing your guide" /></div>
       ) : null}
       {load.kind === 'error' ? (
         <>

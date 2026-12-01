@@ -15,6 +15,8 @@ import { PasswordSection } from '@/components/profile/PasswordSection';
 import { DangerZone } from '@/components/profile/DangerZone';
 import { GuestCard } from '@/components/profile/GuestCard';
 import { SubscriptionPanel } from '@/components/profile/SubscriptionPanel';
+import { LoadingMark } from '@/components/LoadingMark';
+import ld from '@/components/loading.module.css';
 import ui from '@/components/ui.module.css';
 import p2 from '@/components/profile.module.css';
 
@@ -103,7 +105,7 @@ export default function ProfilePage() {
 
       {notice ? <p className={ui.status} role="status">{notice}</p> : null}
       {load.kind === 'loading' ? (
-        <p className={ui.status} role="status" aria-live="polite"><span className={ui.pulse} aria-hidden="true" />Opening your profile…</p>
+        <div className={ld.inline}><LoadingMark label="Opening your profile" /></div>
       ) : null}
       {load.kind === 'error' ? <p className={ui.error} role="alert">We couldn&apos;t open your profile. Please refresh the page.</p> : null}
 

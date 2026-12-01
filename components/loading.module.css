@@ -8,6 +8,14 @@
   padding: var(--space-8) var(--space-5);
 }
 
+/* Inside a page that is fetching its data: the mark and its label, centred in the page's content area. */
+.inline {
+  display: grid;
+  place-items: center;
+  min-height: 40vh;
+  padding: var(--space-8) 0;
+}
+
 .loader {
   display: flex;
   flex-direction: column;
@@ -50,6 +58,6 @@
     animation: none;
   }
   .loader {
-    animation-duration: 0.01ms;
+    animation-duration: 0.75ms;
   }
 }
