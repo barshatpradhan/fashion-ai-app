@@ -1,0 +1,160 @@
+/**
+ * Tap-to-cut with Meta's Segment Anything (ViT-B, Apache 2.0; see docs/models.md). The model runs in a Web Worker
+ * (lib/image/sam.worker.ts): a photo is read once ("embedded", the slow part), then each tap is fast.
+ * `GarmentSession` adds the waits the spec asks for: up to 90 s for the first download ("Getting ready…"), up to
+ * 20 s to read the photo, and stale results are dropped when a newer photo is opened.
+ */
+import type { Mask } from '@/lib/image/garmentMask';
+
+export const SAM_MODEL = 'Xenova/sam-vit-base';
+export const SAM_REVISION = 'e9ff25bcbb89d0be0758fcdf28e91193bb7eb6e9';
+export const SAM_DOWNLOAD_TIMEOUT_MS = 90_000;
+export const SAM_EMBED_TIMEOUT_MS = 20_000;
+
+/** A tap, in the photo's own pixels. */
+export type Point = { x: number; y: number };
+
+export type SamBackend = {
+  /** Resolves once the model files are downloaded and loaded. */
+  ready(): Promise<void>;
+  /** Reads the photo; returns an id for later taps. Only the latest photo is kept. */
+  embed(jpeg: Blob): Promise<number>;
+  /** The best mask for these "keep" points, at the photo's size. */
+  mask(photoId: number, points: Point[]): Promise<Mask>;
+};
+
+function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    p,
+    new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} took over ${ms} ms`)), ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+export class GarmentSession {
+  private gen = 0;
+  private photoId: number | null = null;
+  private readonly downloadMs: number;
+  private readonly embedMs: number;
+
+  constructor(private readonly backend: SamBackend = defaultBackend(), opts: { downloadMs?: number; embedMs?: number } = {}) {
+    this.downloadMs = opts.downloadMs ?? SAM_DOWNLOAD_TIMEOUT_MS;
+    this.embedMs = opts.embedMs ?? SAM_EMBED_TIMEOUT_MS;
+  }
+
+  /** Read a photo. `onWaiting` fires once if the model is still downloading. A newer `open` makes this one stale. */
+  async open(jpeg: Blob, onWaiting?: () => void): Promise<'ready' | 'failed'> {
+    const gen = ++this.gen;
+    this.photoId = null;
+    try {
+      let loaded = false;
+      const ready = this.backend.ready().then(() => { loaded = true; });
+      ready.catch(() => {});
+      await Promise.race([ready, new Promise((r) => setTimeout(r, 0))]);
+      if (!loaded) onWaiting?.();
+      await withTimeout(ready, this.downloadMs, 'model download');
+      const id = await withTimeout(this.backend.embed(jpeg), this.embedMs, 'reading the photo');
+      if (gen !== this.gen) return 'failed';
+      this.photoId = id;
+      return 'ready';
+    } catch (err) {
+      console.warn('garment picker unavailable', err);
+      return 'failed';
+    }
+  }
+
+  /** The mask for the taps so far; null when the photo is not ready, stale, or the model failed. */
+  async select(points: Point[]): Promise<Mask | null> {
+    const gen = this.gen;
+    const id = this.photoId;
+    if (id === null || !points.length) return null;
+    try {
+      const m = await this.backend.mask(id, points);
+      return gen === this.gen ? m : null;
+    } catch (err) {
+      console.warn('garment picker tap failed', err);
+      return null;
+    }
+  }
+
+  close() {
+    this.gen++;
+    this.photoId = null;
+  }
+}
+
+// ------------------------------------------------------------------ the worker backend
+
+type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
+
+/** One worker per page, created on first use. */
+function workerBackend(): SamBackend {
+  let worker: Worker | null = null;
+  let seq = 0;
+  const pending = new Map<number, Pending>();
+  let readyPromise: Promise<void> | null = null;
+
+  const call = <T>(msg: Record<string, unknown>, transfer: Transferable[] = []): Promise<T> => {
+    if (!worker) {
+      worker = new Worker(new URL('./sam.worker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = (e: MessageEvent<{ id: number; ok: boolean; result?: unknown; error?: string }>) => {
+        const p = pending.get(e.data.id);
+        if (!p) return;
+        pending.delete(e.data.id);
+        if (e.data.ok) p.resolve(e.data.result);
+        else p.reject(new Error(e.data.error ?? 'worker error'));
+      };
+      worker.onerror = (e) => {
+        for (const p of pending.values()) p.reject(new Error(e.message || 'worker crashed'));
+        pending.clear();
+        worker?.terminate();
+        worker = null;
+        readyPromise = null;
+      };
+    }
+    const id = ++seq;
+    return new Promise<T>((resolve, reject) => {
+      pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+      worker!.postMessage({ id, ...msg }, transfer);
+    });
+  };
+
+  return {
+    ready() {
+      readyPromise ??= call<void>({ type: 'ready' }).catch((err) => { readyPromise = null; throw err; });
+      return readyPromise;
+    },
+    embed: (jpeg) => call<number>({ type: 'embed', jpeg }),
+    async mask(photoId, points) {
+      const r = await call<{ alpha: Uint8ClampedArray; width: number; height: number }>({ type: 'mask', photoId, points });
+      return { alpha: r.alpha, width: r.width, height: r.height };
+    },
+  };
+}
+
+let shared: SamBackend | null = null;
+function defaultBackend(): SamBackend {
+  shared ??= workerBackend();
+  return shared;
+}
+
+let persistAsked = false;
+
+/**
+ * Start the download in the background while the person is still choosing a photo, on a fast connection only
+ * (never with save-data or slower than 4G: then it downloads when a photo is picked), and ask the browser to keep
+ * the files. Never throws.
+ */
+export async function preloadSam(backend: SamBackend = defaultBackend()): Promise<void> {
+  try {
+    const nav = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };
+    if (nav.connection?.saveData || (nav.connection?.effectiveType && nav.connection.effectiveType !== '4g')) return;
+    if (!persistAsked) {
+      persistAsked = true;
+      void nav.storage?.persist?.().catch(() => false);
+    }
+    await backend.ready();
+  } catch (err) {
+    console.warn('garment picker preload failed; it will load when a photo is picked', err);
+  }
+}

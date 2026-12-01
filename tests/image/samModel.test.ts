@@ -1,0 +1,101 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { GarmentSession, preloadSam, type SamBackend } from '@/lib/image/samModel';
+import type { Mask } from '@/lib/image/garmentMask';
+
+const MASK: Mask = { alpha: new Uint8ClampedArray([255, 0]), width: 2, height: 1 };
+const jpeg = new Blob([new Uint8Array([1])], { type: 'image/jpeg' });
+const later = <T>(ms: number, v: T) => new Promise<T>((r) => setTimeout(() => r(v), ms));
+
+function backend(over: Partial<SamBackend> = {}): SamBackend {
+  let id = 0;
+  return {
+    ready: vi.fn(async () => {}),
+    embed: vi.fn(async () => ++id),
+    mask: vi.fn(async () => MASK),
+    ...over,
+  };
+}
+const fast = { downloadMs: 50, embedMs: 50 };
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('GarmentSession', () => {
+  it('ready at once: opens without "getting ready", and a tap returns the mask', async () => {
+    const b = backend();
+    const s = new GarmentSession(b, fast);
+    const waiting = vi.fn();
+    expect(await s.open(jpeg, waiting)).toBe('ready');
+    expect(waiting).not.toHaveBeenCalled();
+    expect(await s.select([{ x: 1, y: 0 }])).toBe(MASK);
+    expect(b.mask).toHaveBeenCalledWith(1, [{ x: 1, y: 0 }]);
+  });
+
+  it('a slow download shows "getting ready" once, then opens', async () => {
+    const s = new GarmentSession(backend({ ready: () => later(20, undefined) }), fast);
+    const waiting = vi.fn();
+    expect(await s.open(jpeg, waiting)).toBe('ready');
+    expect(waiting).toHaveBeenCalledTimes(1);
+  });
+
+  it('a download over the limit fails', async () => {
+    const s = new GarmentSession(backend({ ready: () => later(200, undefined) }), fast);
+    expect(await s.open(jpeg)).toBe('failed');
+    expect(await s.select([{ x: 0, y: 0 }])).toBeNull();
+  });
+
+  it('a failed download fails', async () => {
+    const s = new GarmentSession(backend({ ready: async () => { throw new Error('network'); } }), fast);
+    expect(await s.open(jpeg)).toBe('failed');
+  });
+
+  it('reading the photo over the limit, or throwing, fails', async () => {
+    expect(await new GarmentSession(backend({ embed: () => later(200, 1) }), fast).open(jpeg)).toBe('failed');
+    expect(await new GarmentSession(backend({ embed: async () => { throw new Error('oom'); } }), fast).open(jpeg)).toBe('failed');
+  });
+
+  it('a tap that crashes the model returns null (the picker shows the failure screen)', async () => {
+    const s = new GarmentSession(backend({ mask: async () => { throw new Error('worker died'); } }), fast);
+    await s.open(jpeg);
+    expect(await s.select([{ x: 0, y: 0 }])).toBeNull();
+  });
+
+  it('a second photo while the first is still being read: the first never yields a mask, the second does', async () => {
+    let id = 0;
+    const b = backend({ embed: (j: Blob) => later(j === jpeg ? 30 : 5, ++id) });
+    const s = new GarmentSession(b, fast);
+    const first = s.open(jpeg);
+    const second = s.open(new Blob([new Uint8Array([2])], { type: 'image/jpeg' }));
+    expect(await s.select([{ x: 0, y: 0 }])).toBeNull();
+    expect(await second).toBe('ready');
+    await first;
+    await s.select([{ x: 0, y: 0 }]);
+    expect(b.mask).toHaveBeenLastCalledWith(2, [{ x: 0, y: 0 }]);
+  });
+});
+
+describe('preloadSam', () => {
+  const stubNav = (connection: object | undefined, persist = vi.fn(async () => true)) => {
+    vi.stubGlobal('navigator', { connection, storage: { persist } });
+    return persist;
+  };
+
+  it('downloads on a fast connection and asks to keep the files', async () => {
+    const persist = stubNav({ effectiveType: '4g', saveData: false });
+    const b = backend();
+    await preloadSam(b);
+    expect(b.ready).toHaveBeenCalled();
+    expect(persist).toHaveBeenCalled();
+  });
+
+  it.each([[{ effectiveType: '4g', saveData: true }], [{ effectiveType: '3g', saveData: false }]])('skips on %o', async (conn) => {
+    stubNav(conn);
+    const b = backend();
+    await preloadSam(b);
+    expect(b.ready).not.toHaveBeenCalled();
+  });
+
+  it('never throws when the download fails', async () => {
+    stubNav({ effectiveType: '4g' });
+    await expect(preloadSam(backend({ ready: async () => { throw new Error('x'); } }))).resolves.toBeUndefined();
+  });
+});
