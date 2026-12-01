@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { GarmentSession, preloadSam, type SamBackend } from '@/lib/image/samModel';
+import { GarmentSession, preloadSam, withDeviceFallback, type SamBackend } from '@/lib/image/samModel';
 import type { Mask } from '@/lib/image/garmentMask';
 
 const MASK: Mask = { alpha: new Uint8ClampedArray([255, 0]), width: 2, height: 1 };
@@ -59,6 +59,12 @@ describe('GarmentSession', () => {
     expect(await s.select([{ x: 0, y: 0 }])).toBeNull();
   });
 
+  it('a tap that never answers gives up after the tap limit (no frozen screen)', async () => {
+    const s = new GarmentSession(backend({ mask: () => new Promise<Mask>(() => {}) }), { ...fast, maskMs: 30 });
+    await s.open(jpeg);
+    expect(await s.select([{ x: 0, y: 0 }])).toBeNull();
+  });
+
   it('a second photo while the first is still being read: the first never yields a mask, the second does', async () => {
     let id = 0;
     const b = backend({ embed: (j: Blob) => later(j === jpeg ? 30 : 5, ++id) });
@@ -97,5 +103,21 @@ describe('preloadSam', () => {
   it('never throws when the download fails', async () => {
     stubNav({ effectiveType: '4g' });
     await expect(preloadSam(backend({ ready: async () => { throw new Error('x'); } }))).resolves.toBeUndefined();
+  });
+});
+
+describe('withDeviceFallback', () => {
+  it('uses the first device that works and remembers it', async () => {
+    const tried: string[] = [];
+    const run = withDeviceFallback(['webgpu', 'wasm'] as const);
+    const job = async (d: string) => { tried.push(d); if (d === 'webgpu') throw new Error('int8 op unsupported'); return d; };
+    expect(await run(job)).toBe('wasm');
+    expect(await run(job)).toBe('wasm');
+    expect(tried).toEqual(['webgpu', 'wasm', 'wasm']);
+  });
+
+  it('rethrows when every device fails', async () => {
+    const run = withDeviceFallback(['webgpu', 'wasm'] as const);
+    await expect(run(async () => { throw new Error('no'); })).rejects.toThrow('no');
   });
 });

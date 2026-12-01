@@ -10,6 +10,8 @@ export const SAM_MODEL = 'Xenova/sam-vit-base';
 export const SAM_REVISION = 'e9ff25bcbb89d0be0758fcdf28e91193bb7eb6e9';
 export const SAM_DOWNLOAD_TIMEOUT_MS = 90_000;
 export const SAM_EMBED_TIMEOUT_MS = 20_000;
+/** A tap that has not answered by then is a failure (the picker offers the whole photo), never a frozen screen. */
+export const SAM_MASK_TIMEOUT_MS = 10_000;
 
 /** A tap, in the photo's own pixels. */
 export type Point = { x: number; y: number };
@@ -36,10 +38,12 @@ export class GarmentSession {
   private photoId: number | null = null;
   private readonly downloadMs: number;
   private readonly embedMs: number;
+  private readonly maskMs: number;
 
-  constructor(private readonly backend: SamBackend = defaultBackend(), opts: { downloadMs?: number; embedMs?: number } = {}) {
+  constructor(private readonly backend: SamBackend = defaultBackend(), opts: { downloadMs?: number; embedMs?: number; maskMs?: number } = {}) {
     this.downloadMs = opts.downloadMs ?? SAM_DOWNLOAD_TIMEOUT_MS;
     this.embedMs = opts.embedMs ?? SAM_EMBED_TIMEOUT_MS;
+    this.maskMs = opts.maskMs ?? SAM_MASK_TIMEOUT_MS;
   }
 
   /** Read a photo. `onWaiting` fires once if the model is still downloading. A newer `open` makes this one stale. */
@@ -69,7 +73,7 @@ export class GarmentSession {
     const id = this.photoId;
     if (id === null || !points.length) return null;
     try {
-      const m = await this.backend.mask(id, points);
+      const m = await withTimeout(this.backend.mask(id, points), this.maskMs, 'a tap');
       return gen === this.gen ? m : null;
     } catch (err) {
       console.warn('garment picker tap failed', err);
@@ -81,6 +85,28 @@ export class GarmentSession {
     this.gen++;
     this.photoId = null;
   }
+}
+
+/**
+ * Run jobs on the first device that works, and keep using it: WebGPU can load the quantized model yet fail when it
+ * runs, so a failure at run time also moves on to the next device (wasm). Used by the worker.
+ */
+export function withDeviceFallback<D extends string>(devices: readonly D[]) {
+  let from = 0;
+  return async function run<T>(job: (device: D) => Promise<T>): Promise<T> {
+    let last: unknown;
+    for (let i = from; i < devices.length; i++) {
+      try {
+        const out = await job(devices[i]);
+        from = i;
+        return out;
+      } catch (err) {
+        last = err;
+        console.warn(`garment picker: ${devices[i]} failed`, err);
+      }
+    }
+    throw last;
+  };
 }
 
 // ------------------------------------------------------------------ the worker backend

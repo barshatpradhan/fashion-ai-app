@@ -233,7 +233,7 @@ export default function ClosetPage() {
             <h2 id="add-title" className={c.formTitle}>{FORM_COPY[mode].title}</h2>
             <div className={c.field}>
               <span>Photo</span>
-              <PhotoField id="closet-photo" label="Photo" className={`${c.input} ${c.fileInput}`} disabled={working}
+              <PhotoField key={mode} id="closet-photo" label="Photo" className={`${c.input} ${c.fileInput}`} disabled={working}
                 onChange={setPhoto} onPending={setPhotoPending} onError={setError} />
               <span className={c.fieldHint}>Wearing it in the photo? Tap just the piece, and only the piece is kept. Uses 1 upload.</span>
             </div>

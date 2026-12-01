@@ -103,9 +103,36 @@ describe('GarmentPicker', () => {
     tap(50, 25);
     fireEvent.click(screen.getByRole('button', { name: 'Use the whole photo' }));
     expect(onDone).toHaveBeenLastCalledWith({ kind: 'whole' });
-    fireEvent.click(screen.getByRole('button', { name: 'Choose another photo' }));
-    expect(onDone).toHaveBeenLastCalledWith({ kind: 'cancel' });
     expect(cut).not.toHaveBeenCalled();
+    cleanup();
+    const other = show();
+    await waitFor(() => photo());
+    fireEvent.click(screen.getByRole('button', { name: 'Choose another photo' }));
+    expect(other.onDone).toHaveBeenLastCalledWith({ kind: 'cancel' });
+  });
+
+  it('while Keep this is cutting, the other choices do nothing: exactly one result', async () => {
+    let finish!: (v: unknown) => void;
+    cut.mockImplementationOnce(() => new Promise((r) => { finish = r; }) as never);
+    const { onDone } = show();
+    await waitFor(() => photo());
+    tap(50, 25);
+    await waitFor(() => expect(keep().disabled).toBe(false));
+    fireEvent.click(keep());
+    fireEvent.click(screen.getByRole('button', { name: 'Use the whole photo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose another photo' }));
+    fireEvent.click(keep());
+    finish({ cutout: new Blob([]), garmentJpeg: new Blob([]), hash: 'h-late' });
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ kind: 'garment', hash: 'h-late' }));
+  });
+
+  it('after a choice, no further choice is reported', async () => {
+    const { onDone } = show();
+    await waitFor(() => photo());
+    fireEvent.click(screen.getByRole('button', { name: 'Use the whole photo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose another photo' }));
+    expect(onDone).toHaveBeenCalledTimes(1);
   });
 
   it('a model that fails shows the failure line with only the two ways out', async () => {

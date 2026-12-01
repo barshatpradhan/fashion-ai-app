@@ -160,6 +160,8 @@ export default function ScanPage() {
   /** After "Keep just the garment?": upload the kept garment only, or the whole photo as before, then read it. */
   async function onPicked(prepared: PreparedImage, pick: PickResult) {
     if (pick.kind === 'cancel') return setPhase({ kind: 'idle' });
+    // Leave the picker at once: nothing on it can be pressed again while the garment uploads.
+    setPhase({ kind: 'working', step: 'Uploading' });
     try {
       const userId = await ensureSession();
       showPreview(pick.kind === 'garment' ? pick.cutout : prepared.jpeg);

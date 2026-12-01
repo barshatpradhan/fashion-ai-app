@@ -4,6 +4,7 @@
  * replies: { id, ok, result | error }. Quantized weights only, pinned to one commit (docs/models.md).
  */
 import { AutoProcessor, RawImage, SamModel, Tensor, env } from '@huggingface/transformers';
+import { withDeviceFallback } from '@/lib/image/samModel';
 
 const MODEL = 'Xenova/sam-vit-base';
 const REVISION = 'e9ff25bcbb89d0be0758fcdf28e91193bb7eb6e9';
@@ -11,26 +12,28 @@ const REVISION = 'e9ff25bcbb89d0be0758fcdf28e91193bb7eb6e9';
 env.allowLocalModels = false;
 
 type Loaded = { model: SamModel; processor: Awaited<ReturnType<typeof AutoProcessor.from_pretrained>> };
-let loading: Promise<Loaded> | null = null;
+type Device = 'webgpu' | 'wasm';
+const loaded = new Map<Device, Promise<Loaded>>();
 
-async function loadOn(device: 'webgpu' | 'wasm'): Promise<Loaded> {
-  const [model, processor] = await Promise.all([
-    SamModel.from_pretrained(MODEL, { revision: REVISION, dtype: 'q8', device }) as Promise<SamModel>,
-    AutoProcessor.from_pretrained(MODEL, { revision: REVISION }),
-  ]);
-  return { model, processor };
+function load(device: Device): Promise<Loaded> {
+  let p = loaded.get(device);
+  if (!p) {
+    p = Promise.all([
+      SamModel.from_pretrained(MODEL, { revision: REVISION, dtype: 'q8', device }) as Promise<SamModel>,
+      AutoProcessor.from_pretrained(MODEL, { revision: REVISION }),
+    ]).then(([model, processor]) => ({ model, processor }));
+    p.catch(() => loaded.delete(device));
+    loaded.set(device, p);
+  }
+  return p;
 }
 
-/** WebGPU where the phone has it, else single-thread wasm (the page is not cross-origin isolated). */
-function load(): Promise<Loaded> {
-  loading ??= (async () => {
-    if ('gpu' in navigator) {
-      try { return await loadOn('webgpu'); } catch (err) { console.warn('SAM on WebGPU failed; using wasm', err); }
-    }
-    return loadOn('wasm');
-  })().catch((err) => { loading = null; throw err; });
-  return loading;
-}
+/**
+ * WebGPU where the phone has it, else single-thread wasm (the page is not cross-origin isolated). WebGPU can load
+ * the quantized model yet fail when it runs, so a failure while reading the photo also moves on to wasm.
+ */
+const onDevice = withDeviceFallback<Device>('gpu' in navigator ? ['webgpu', 'wasm'] : ['wasm']);
+let device: Device | null = null;
 
 // Only the latest photo is kept: its embeddings and the sizes the processor used.
 let current: {
@@ -42,18 +45,21 @@ let current: {
 let nextId = 0;
 
 async function embed(jpeg: Blob): Promise<number> {
-  const { model, processor } = await load();
   const image = await RawImage.fromBlob(jpeg);
-  const inputs = await processor(image);
-  const embeddings = await (model as unknown as { get_image_embeddings(i: unknown): Promise<Record<string, Tensor>> })
-    .get_image_embeddings(inputs);
-  current = { id: ++nextId, embeddings, originalSizes: inputs.original_sizes, reshapedSizes: inputs.reshaped_input_sizes };
-  return current.id;
+  return onDevice(async (d) => {
+    const { model, processor } = await load(d);
+    const inputs = await processor(image);
+    const embeddings = await (model as unknown as { get_image_embeddings(i: unknown): Promise<Record<string, Tensor>> })
+      .get_image_embeddings(inputs);
+    device = d;
+    current = { id: ++nextId, embeddings, originalSizes: inputs.original_sizes, reshapedSizes: inputs.reshaped_input_sizes };
+    return current.id;
+  });
 }
 
 async function mask(photoId: number, points: { x: number; y: number }[]) {
-  const { model, processor } = await load();
-  if (!current || current.id !== photoId) throw new Error('photo no longer loaded');
+  if (!current || current.id !== photoId || !device) throw new Error('photo no longer loaded');
+  const { model, processor } = await load(device);
   const [oh, ow] = current.originalSizes[0];
   const [rh, rw] = current.reshapedSizes[0];
   // Taps are in photo pixels; the model wants them in its resized input's pixels.
@@ -81,7 +87,7 @@ self.onmessage = async (e: MessageEvent<{ id: number; type: string; jpeg?: Blob;
   const { id, type } = e.data;
   try {
     if (type === 'ready') {
-      await load();
+      await onDevice((d) => load(d));
       self.postMessage({ id, ok: true });
     } else if (type === 'embed') {
       self.postMessage({ id, ok: true, result: await embed(e.data.jpeg!) });

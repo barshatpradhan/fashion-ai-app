@@ -46,6 +46,9 @@ export function GarmentPicker({ jpeg, previewUrl, size, session, onDone }: Props
   const [tooSmall, setTooSmall] = useState(false);
   const [busy, setBusy] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
+  // One result only: once a choice is made (or Keep this is cutting), every other button does nothing.
+  const settled = useRef(false);
+  const finish = (r: PickResult) => { if (settled.current) return; settled.current = true; onDone(r); };
 
   useEffect(() => {
     let live = true;
@@ -79,13 +82,15 @@ export function GarmentPicker({ jpeg, previewUrl, size, session, onDone }: Props
   }
 
   async function keep() {
-    if (!mask) return;
+    if (!mask || settled.current) return;
+    settled.current = true;
     setBusy(true);
     try {
       const out = await cutGarment(jpeg, cleanMask(mask));
       onDone({ kind: 'garment', ...out });
     } catch (err) {
       console.warn('could not cut the garment', err);
+      settled.current = false;
       setPhase('failed');
     } finally {
       setBusy(false);
@@ -140,8 +145,8 @@ export function GarmentPicker({ jpeg, previewUrl, size, session, onDone }: Props
             </button>
           </>
         ) : null}
-        <button type="button" className={ui.choice} onClick={() => onDone({ kind: 'whole' })}>Use the whole photo</button>
-        <button type="button" className={ui.choice} onClick={() => onDone({ kind: 'cancel' })}>Choose another photo</button>
+        <button type="button" className={ui.choice} onClick={() => finish({ kind: 'whole' })}>Use the whole photo</button>
+        <button type="button" className={ui.choice} onClick={() => finish({ kind: 'cancel' })}>Choose another photo</button>
       </div>
     </section>
   );
