@@ -1,6 +1,6 @@
 # Worn photos: keep the garment, remove the person — design
 
-Status: revised 2026-11-30 after the licence check (approach A2, tap the garment); pending the owner's approval.
+Status: approved by the owner on 2026-12-01 (approach A2, tap the garment; licence reading accepted; faster loading on phones asked for).
 Extends: `docs/superpowers/specs/2026-11-19-ai-circular-fashion-app-design.md`. Touches the scan upload
 (`app/scan/page.tsx`), the closet upload (`lib/ui/closetClient.ts` `uploadPhoto`) and "I made this"
 (`components/MadeThis.tsx`).
@@ -122,8 +122,17 @@ type, fabric, fibre and colours). With tapping this mostly matters for "Use the 
 - **Where from:** the model files load from Hugging Face (`Xenova/sam-vit-base`, quantized), pinned to one commit
   (`revision`), the same way today's cut-out loads its model from its provider's CDN. Only model files are fetched;
   photos never leave the phone. The download size is recorded in `docs/models.md`.
-- **When:** the model starts downloading when a photo is picked and the tap screen opens, never on page load, so a
-  phone does not fetch two large models up front. Today's imgly preload on the scan page stays as it is.
+- **Smallest files** *(owner: "reduce the load time if possible on phone")*: the quantized weights only,
+  `onnx/vision_encoder_quantized.onnx` (101 MB) and `onnx/prompt_encoder_mask_decoder_quantized.onnx` (5 MB), about
+  106 MB once. The fp16 (189 MB) and full (376 MB) files are never fetched. Pinned to commit
+  `e9ff25bcbb89d0be0758fcdf28e91193bb7eb6e9`.
+- **Early, in the background:** the scan page, and the closet and "I made this" forms when they open, start the
+  download while the person is still choosing a photo, queued after today's imgly preload so the two do not compete.
+  Skipped when the browser asks to save data or the connection is slower than 4G; then the download starts when the
+  photo is picked (the 90 s "Getting ready…" wait covers it).
+- **Kept on the phone:** the files stay in the browser's cache after the first time (transformers.js caches them),
+  and the app asks for persistent storage (`navigator.storage.persist()`) so the browser does not clear them.
+- **The photo is read the moment it is picked**, while the tap screen opens, so taps are ready sooner.
 - **No cross-origin isolation:** the site's headers are not changed (COOP/COEP could break image loading). The model
   uses WebGPU where the phone has it and single-thread wasm otherwise; a phone too slow to read the photo within
   20 s gets the "We can't cut out a garment…" screen, which still offers "Use the whole photo".

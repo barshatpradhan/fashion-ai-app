@@ -34,4 +34,5 @@ Checked 2026-11-30.
 Not used: SlimSAM (`Xenova/slimsam-77-uniform`) and MobileSAM. Tagged Apache-2.0, but their weights were trained by
 third parties on the research-only SA-1B dataset.
 
-Download size: to be measured when the feature is built.
+Download size (Hugging Face, commit e9ff25bc): quantized vision encoder 101.1 MB + quantized prompt encoder/mask
+decoder 4.9 MB = about 106 MB, fetched once and cached. Larger variants (fp16 189 MB, full 376 MB) are not used.
