@@ -224,11 +224,22 @@ describe('canRunImageModels', () => {
     expect(canRunImageModels({ userAgent: IPAD_DESKTOP_UA, platform: 'MacIntel', maxTouchPoints: 0 })).toBe(true);
   });
 
-  it('removeBackground returns null without loading the library when the device cannot run it', async () => {
+  it('removeBackground asks the server instead of loading the library when the device cannot run it', async () => {
     const load = vi.fn(async () => async () => new Blob([new Uint8Array([7])], { type: 'image/png' }));
+    const fromServer = new Blob([new Uint8Array([8])], { type: 'image/png' });
+    const remote = vi.fn(async () => fromServer);
     const jpeg = new Blob([new Uint8Array([1])], { type: 'image/jpeg' });
-    expect(await removeBackground(jpeg, load, 20, undefined, () => false)).toBeNull();
+    const whole = async () => ({ frame: 0.5, box: 0.8 });
+    expect(await removeBackground(jpeg, load, 50, whole, () => false, remote)).toBe(fromServer);
+    expect(remote).toHaveBeenCalledWith(jpeg);
     expect(load).not.toHaveBeenCalled();
+  });
+
+  it('a server cut-out that fails or hangs falls back to the original photo (null)', async () => {
+    const jpeg = new Blob([new Uint8Array([1])], { type: 'image/jpeg' });
+    const load = vi.fn();
+    expect(await removeBackground(jpeg, load, 50, undefined, () => false, async () => null)).toBeNull();
+    expect(await removeBackground(jpeg, load, 20, undefined, () => false, () => new Promise(() => {}))).toBeNull();
   });
 
   it('preloadBackgroundRemoval downloads nothing when the device cannot run it', async () => {

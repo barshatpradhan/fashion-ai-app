@@ -20,10 +20,13 @@ vi.mock('@/components/GarmentPicker', () => ({
   ),
 }));
 
+const device = vi.hoisted(() => ({ canRun: true }));
+vi.mock('@/lib/image/deviceSupport', () => ({ canRunImageModels: () => device.canRun }));
+
 import { PhotoField } from '@/components/PhotoField';
 import { preloadSam } from '@/lib/image/samModel';
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); device.canRun = true; });
 
 function show() {
   const onChange = vi.fn();
@@ -66,5 +69,16 @@ describe('PhotoField', () => {
     expect(onChange).toHaveBeenLastCalledWith(null);
     expect(onPending).toHaveBeenLastCalledWith(false);
     expect(input.value).toBe('');
+  });
+
+  // iPhone cannot hold the picker's model (Safari killed the tab): skip it and use the whole photo, which the
+  // server then cuts out of its background.
+  it('on a phone that cannot run the picker, the whole photo is chosen without opening it', async () => {
+    device.canRun = false;
+    const { onChange, onPending } = show();
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ prepared, pick: { kind: 'whole' } }));
+    expect(screen.queryByText('Picker open')).toBeNull();
+    expect(onPending).toHaveBeenLastCalledWith(false);
+    expect(screen.getByText('Whole photo')).toBeTruthy();
   });
 });

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { prepareImage, UnsupportedImageError, TooLargeImageError } from '@/lib/image/prepare';
 import { preloadSam } from '@/lib/image/samModel';
+import { canRunImageModels } from '@/lib/image/deviceSupport';
 import { MESSAGES, messageForError } from '@/lib/ui/messages';
 import type { PickedPhoto } from '@/lib/image/garmentUpload';
 import { GarmentPicker } from './GarmentPicker';
@@ -39,6 +40,13 @@ export function PhotoField({ id, label, className, disabled, onChange, onPending
     onPending(true);
     try {
       const prepared = await prepareImage(file);
+      // A phone that cannot hold the picker's model takes the whole photo (the server cuts it out instead).
+      if (!canRunImageModels()) {
+        onPending(false);
+        setChosen('whole');
+        onChange({ prepared, pick: { kind: 'whole' } });
+        return;
+      }
       setOpen({ prepared, url: URL.createObjectURL(prepared.jpeg) });
     } catch (err) {
       onPending(false);

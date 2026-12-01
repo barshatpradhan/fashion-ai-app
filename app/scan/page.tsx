@@ -5,6 +5,7 @@ import { browserClient, ensureSession } from '@/lib/db/browser';
 import { prepareImage, removeBackground, preloadBackgroundRemoval, UnsupportedImageError, TooLargeImageError, type PreparedImage } from '@/lib/image/prepare';
 import { uploadPicked } from '@/lib/image/garmentUpload';
 import { preloadSam } from '@/lib/image/samModel';
+import { canRunImageModels } from '@/lib/image/deviceSupport';
 import { GarmentPicker, type PickResult } from '@/components/GarmentPicker';
 import { cropToContent } from '@/lib/image/crop';
 import { MESSAGES, messageForError, isExpectedOutcome } from '@/lib/ui/messages';
@@ -150,6 +151,8 @@ export default function ScanPage() {
     try {
       setPhase({ kind: 'working', step: 'Preparing your photo' });
       const prepared = await prepareImage(file);
+      // A phone that cannot hold the picker's model scans the whole photo (the server cuts it out instead).
+      if (!canRunImageModels()) return void (await onPicked(prepared, { kind: 'whole' }));
       showPreview(null);
       setPhase({ kind: 'picking', prepared, url: URL.createObjectURL(prepared.jpeg) });
     } catch (err) {

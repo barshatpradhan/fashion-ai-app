@@ -192,14 +192,18 @@ export const BG_REMOVAL_TIMEOUT_MS = 12_000;
 /**
  * Cut-out PNG with transparent background, or null on any failure, after `timeoutMs` (loading the
  * model included), when the cut-out lost too much of the garment (a light garment on a light
- * background), or on a device that cannot run the model; the caller then uses the original photo.
+ * background); the caller then uses the original photo. A device that cannot run the model asks the server.
  */
 export async function removeBackground(
   jpeg: Blob, load: () => Promise<RemoveBg> = loadImgly, timeoutMs: number = BG_REMOVAL_TIMEOUT_MS,
   measure: (png: Blob) => Promise<Coverage> = measureCutout, supported: () => boolean = canRunImageModels,
+  remote: (jpeg: Blob) => Promise<Blob | null> = serverCutout,
 ): Promise<Blob | null> {
-  if (!supported()) return null;
-  const out = await removeBackgroundRaw(jpeg, load, timeoutMs);
+  // A phone that cannot hold the model (it got iPhone Safari's tab killed) has the server cut it out instead.
+  const run: () => Promise<Blob | null> = supported()
+    ? async () => { const lib = await load(); return lib(jpeg, BG_REMOVAL_CONFIG); }
+    : () => remote(jpeg);
+  const out = await removeBackgroundRaw(run, timeoutMs);
   if (!out) return null;
   try {
     const coverage = await measure(out);
@@ -213,7 +217,21 @@ export async function removeBackground(
   return out;
 }
 
-async function removeBackgroundRaw(jpeg: Blob, load: () => Promise<RemoveBg>, timeoutMs: number): Promise<Blob | null> {
+/**
+ * The server cut-out (/api/cutout, fal.ai BiRefNet) for devices that cannot run the model. Null when it is not
+ * available: a guest, no FAL_KEY on the server, or fal failing.
+ */
+export async function serverCutout(jpeg: Blob): Promise<Blob | null> {
+  const res = await fetch('/api/cutout', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg });
+  if (!res.ok) {
+    console.warn(`server cut-out unavailable (${res.status}); using the original photo`);
+    return null;
+  }
+  const png = await res.blob();
+  return png.size > 0 ? png : null;
+}
+
+async function removeBackgroundRaw(run: () => Promise<Blob | null>, timeoutMs: number): Promise<Blob | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
     timer = setTimeout(() => {
@@ -222,8 +240,7 @@ async function removeBackgroundRaw(jpeg: Blob, load: () => Promise<RemoveBg>, ti
     }, timeoutMs);
   });
   const work = (async () => {
-    const run = await load();
-    const out = await run(jpeg, BG_REMOVAL_CONFIG);
+    const out = await run();
     return out && out.size > 0 ? out : null;
   })();
   try {
