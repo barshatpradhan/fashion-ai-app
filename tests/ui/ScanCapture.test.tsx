@@ -120,4 +120,16 @@ describe('ScanCapture', () => {
     const css = readFileSync('components/scan.module.css', 'utf8');
     expect(css).toMatch(/prefers-reduced-motion[^{]*\{[^]*\.scanline[^}]*animation:\s*none/);
   });
+
+  // Regression: a tall photo stretched the viewfinder (an aspect-ratio box grows to fit what is in its flow).
+  // The photo is taken out of the flow and fitted inside the fixed frame instead.
+  it('the photo fits inside the viewfinder without resizing it', () => {
+    const css = readFileSync('components/scan.module.css', 'utf8');
+    const preview = /\.preview\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(preview).toMatch(/position:\s*absolute/);
+    expect(preview).toMatch(/inset:\s*0/);
+    expect(preview).toMatch(/width:\s*100%/);
+    expect(preview).toMatch(/height:\s*100%/);
+    expect(preview).toMatch(/object-fit:\s*contain/);
+  });
 });
