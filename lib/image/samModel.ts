@@ -8,7 +8,8 @@ import type { Mask } from '@/lib/image/garmentMask';
 
 export { SAM_MODEL, SAM_REVISION } from '@/lib/image/samConfig';
 export const SAM_DOWNLOAD_TIMEOUT_MS = 90_000;
-export const SAM_EMBED_TIMEOUT_MS = 20_000;
+/** Owner, 2026-12-01: allow a longer wait (a warm read took 11-21 s on a desktop graphics chip; phones are slower). */
+export const SAM_EMBED_TIMEOUT_MS = 45_000;
 /** A tap that has not answered by then is a failure (the picker offers the whole photo), never a frozen screen. */
 export const SAM_MASK_TIMEOUT_MS = 10_000;
 

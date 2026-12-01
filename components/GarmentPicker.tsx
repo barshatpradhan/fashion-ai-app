@@ -31,6 +31,7 @@ const COPY = {
   waiting: 'Getting ready…',
   failed: "We can't cut out a garment on this phone right now.",
   tooSmall: 'Tap closer to the middle of the garment.',
+  reading: 'Reading your photo – this can take up to a minute on a phone.',
 } as const;
 
 /**
@@ -136,7 +137,7 @@ export function GarmentPicker({ jpeg, previewUrl, size, session, onDone }: Props
           <img src={previewUrl} alt="" className={s.image} />
           <canvas ref={canvas} className={s.overlay} aria-hidden="true" />
           {phase !== 'ready' ? (
-            <span className={s.status} role="status">{phase === 'waiting' ? COPY.waiting : 'Reading your photo…'}</span>
+            <span className={s.status} role="status">{phase === 'waiting' ? COPY.waiting : COPY.reading}</span>
           ) : null}
         </button>
       )}

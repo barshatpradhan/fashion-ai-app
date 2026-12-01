@@ -58,7 +58,7 @@ the AI reads.
   evaluation only) and is not used.
 - The server is unchanged in contract: `/api/analyze` still receives `{ imagePath, cutoutPath, imageHash }`, downloads
   `imagePath` and hashes its bytes. After "Keep this", `imagePath` points at the garment-on-white JPEG.
-- Download wait up to **90 s** ("Getting ready…"), not counted against processing; processing timeout **20 s** for
+- Download wait up to **90 s** ("Getting ready…"), not counted against processing; processing timeout **45 s** for
   reading the photo (owner: "let the phone a little more time"). Today's imgly timeout stays 12 s.
 
 ## 4. Approaches (decided)
@@ -103,6 +103,10 @@ a too-small selection "Tap closer to the middle of the garment."
 - The model's highest-scoring mask for the points is used. "Remove this part" taps are out of scope.
 - Accessible: the buttons are real buttons; the photo has the label "Your photo. Tap the garment to select it."
 
+**Choosing the piece** *(my call, after the browser check)*: one tap gives the model's candidates (usually a part, the
+garment, and the whole figure); the most confident one was the whole figure when tapping a jacket. The picker keeps
+all candidates, smallest first, starts on the middle one, and offers "Smaller" and "Bigger".
+
 ### 5.3 The cut
 
 - **Cut-out (PNG):** the mask's pixels kept, everything else transparent; small holes filled and the edge softened
@@ -122,10 +126,14 @@ type, fabric, fibre and colours). With tapping this mostly matters for "Use the 
 - **Where from:** the model files load from Hugging Face (`Xenova/sam-vit-base`, quantized), pinned to one commit
   (`revision`), the same way today's cut-out loads its model from its provider's CDN. Only model files are fetched;
   photos never leave the phone. The download size is recorded in `docs/models.md`.
-- **Smallest files** *(owner: "reduce the load time if possible on phone")*: the quantized weights only,
-  `onnx/vision_encoder_quantized.onnx` (101 MB) and `onnx/prompt_encoder_mask_decoder_quantized.onnx` (5 MB), about
-  106 MB once. The fp16 (189 MB) and full (376 MB) files are never fetched. Pinned to commit
-  `e9ff25bcbb89d0be0758fcdf28e91193bb7eb6e9`.
+- **Weights per device** *(changed after the 2026-12-01 browser check; owner chose "option 1")*: on the graphics chip
+  (WebGPU) the fp16 files (`vision_encoder_fp16.onnx` 180 MB + `prompt_encoder_mask_decoder_fp16.onnx` 9 MB, about
+  190 MB once); on the processor (wasm) the quantized files (about 106 MB). The quantized files on WebGPU took over
+  90 s to read one photo. Pinned to commit `e9ff25bcbb89d0be0758fcdf28e91193bb7eb6e9`.
+- **Measured** (desktop Chrome, Intel integrated GPU, 8 cores): the first run after loading compiles shaders (~47 s),
+  so "ready" includes a warm-up run on a blank image, inside the 90 s getting-ready budget; after that a photo reads in
+  about 11-21 s. Owner, 2026-12-01: allow a longer wait — the reading limit is **45 s**, and the screen says
+  "Reading your photo – this can take up to a minute on a phone." while "Use the whole photo" stays available.
 - **Early, in the background:** the scan page, and the closet and "I made this" forms when they open, start the
   download while the person is still choosing a photo, queued after today's imgly preload so the two do not compete.
   Skipped when the browser asks to save data or the connection is slower than 4G; then the download starts when the
@@ -135,9 +143,9 @@ type, fabric, fibre and colours). With tapping this mostly matters for "Use the 
 - **The photo is read the moment it is picked**, while the tap screen opens, so taps are ready sooner.
 - **No cross-origin isolation:** the site's headers are not changed (COOP/COEP could break image loading). The model
   uses WebGPU where the phone has it and single-thread wasm otherwise; a phone too slow to read the photo within
-  20 s gets the "We can't cut out a garment…" screen, which still offers "Use the whole photo".
+  45 s gets the "We can't cut out a garment…" screen, which still offers "Use the whole photo".
 - The photo is read once (the slow part, in the worker); each tap is then fast.
-- Budget on a mid-range phone, once the model is downloaded: reading the photo within the 20 s timeout; each tap's
+- Budget on a mid-range phone, once the model is downloaded: reading the photo within the 45 s timeout; each tap's
   outline within about 1 s.
 
 ## 6. Left to the builder

@@ -175,6 +175,12 @@ describe('GarmentPicker', () => {
     await waitFor(() => expect(screen.getByText("We can't cut out a garment on this phone right now.")).toBeTruthy());
   });
 
+  it('while reading the photo it says it can take up to a minute, and the whole photo stays available', async () => {
+    show(session({ open: vi.fn(() => new Promise<'ready'>(() => {})) }));
+    await waitFor(() => expect(screen.getByText('Reading your photo – this can take up to a minute on a phone.')).toBeTruthy());
+    expect((screen.getByRole('button', { name: 'Use the whole photo' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('shows "Getting ready…" while the model downloads', async () => {
     let finish!: (v: 'ready') => void;
     const open = vi.fn((_j: Blob, onWaiting?: () => void) => { onWaiting?.(); return new Promise<'ready'>((r) => { finish = r; }); });

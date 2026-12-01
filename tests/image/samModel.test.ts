@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { GarmentSession, preloadSam, type SamBackend } from '@/lib/image/samModel';
+import { GarmentSession, preloadSam, SAM_EMBED_TIMEOUT_MS, type SamBackend } from '@/lib/image/samModel';
 import { withDeviceFallback } from '@/lib/image/deviceFallback';
 import type { Mask } from '@/lib/image/garmentMask';
 
@@ -148,5 +148,11 @@ describe('model weights per device', () => {
     const { dtypeFor } = await import('@/lib/image/samConfig');
     expect(dtypeFor('webgpu')).toBe('fp16');
     expect(dtypeFor('wasm')).toBe('q8');
+  });
+});
+
+describe('time limits', () => {
+  it('reading a photo may take up to 45 s (owner, 2026-12-01: allow a longer wait)', () => {
+    expect(SAM_EMBED_TIMEOUT_MS).toBe(45_000);
   });
 });
