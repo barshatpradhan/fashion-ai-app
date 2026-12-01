@@ -2,7 +2,10 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browserClient, ensureSession } from '@/lib/db/browser';
-import { prepareImage, removeBackground, preloadBackgroundRemoval, UnsupportedImageError, TooLargeImageError } from '@/lib/image/prepare';
+import { prepareImage, removeBackground, preloadBackgroundRemoval, UnsupportedImageError, TooLargeImageError, type PreparedImage } from '@/lib/image/prepare';
+import { uploadPicked } from '@/lib/image/garmentUpload';
+import { preloadSam } from '@/lib/image/samModel';
+import { GarmentPicker, type PickResult } from '@/components/GarmentPicker';
 import { cropToContent } from '@/lib/image/crop';
 import { MESSAGES, messageForError, isExpectedOutcome } from '@/lib/ui/messages';
 import { ResultView, type AnalyzeResponse, type ScanSource } from '@/components/ResultView';
@@ -18,6 +21,7 @@ const BUCKET = 'garments';
 type Phase =
   | { kind: 'idle' }
   | { kind: 'working'; step: string }
+  | { kind: 'picking'; prepared: PreparedImage; url: string }
   | { kind: 'done'; result: AnalyzeResponse; heroSrc: string; isCutout: boolean; source: ScanSource }
   | { kind: 'locked'; heroSrc: string; isCutout: boolean };
 
@@ -68,7 +72,7 @@ export default function ScanPage() {
   // Fetch the background-removal model while the user picks a photo (skipped when the browser asks to save data).
   useEffect(() => {
     const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    if (!conn?.saveData) void preloadBackgroundRemoval();
+    if (!conn?.saveData) void preloadBackgroundRemoval().then(() => preloadSam());
   }, []);
 
   useEffect(() => {
@@ -145,39 +149,38 @@ export default function ScanPage() {
     setError(null);
     try {
       setPhase({ kind: 'working', step: 'Preparing your photo' });
-      const userId = await ensureSession();
       const prepared = await prepareImage(file);
-      showPreview(prepared.jpeg);
+      showPreview(null);
+      setPhase({ kind: 'picking', prepared, url: URL.createObjectURL(prepared.jpeg) });
+    } catch (err) {
+      fail(err);
+    }
+  }
 
-      setPhase({ kind: 'working', step: 'Lifting the garment from the background' });
-      const rawCutout = await removeBackground(prepared.jpeg);
-      const cutout = rawCutout ? await cropToContent(rawCutout) : null; // trimmed to the garment
-
-      setPhase({ kind: 'working', step: 'Uploading' });
+  /** After "Keep just the garment?": upload the kept garment only, or the whole photo as before, then read it. */
+  async function onPicked(prepared: PreparedImage, pick: PickResult) {
+    if (pick.kind === 'cancel') return setPhase({ kind: 'idle' });
+    try {
+      const userId = await ensureSession();
+      showPreview(pick.kind === 'garment' ? pick.cutout : prepared.jpeg);
       const storage = browserClient().storage.from(BUCKET);
-      const id = crypto.randomUUID();
-      const imagePath = `${userId}/${id}.jpg`;
-      const up = await storage.upload(imagePath, prepared.jpeg, { contentType: 'image/jpeg', upsert: false });
-      if (up.error) throw new ApiError('image_not_found');
-      // Without a cut-out the original stands in, so no second upload is needed.
-      let cutoutPath = imagePath;
-      if (cutout) {
-        const p = `${userId}/${id}-cutout.png`;
-        const upCut = await storage.upload(p, cutout, { contentType: 'image/png', upsert: false });
-        if (!upCut.error) cutoutPath = p;
-      }
+      const up = await uploadPicked(userId, prepared, pick, {
+        upload: async (path, blob, contentType) => !(await storage.upload(path, blob, { contentType, upsert: false })).error,
+      }, {
+        onStep: (step) => setPhase({ kind: 'working', step: step === 'Lifting it from the background' ? 'Lifting the garment from the background' : step }),
+        lift: async (jpeg) => { const raw = await removeBackground(jpeg); return raw ? cropToContent(raw) : null; }, // trimmed to the garment
+      }).catch(() => { throw new ApiError('image_not_found'); });
 
       setPhase({ kind: 'working', step: 'Reading the garment' });
-      const source = { imagePath, cutoutPath, imageHash: prepared.hash };
+      const source = { imagePath: up.imagePath, cutoutPath: up.cutoutPath, imageHash: up.imageHash };
       const result = await analyze(source);
 
-      const usedCutout = cutoutPath !== imagePath && cutout !== null;
-      const heroSrc = setHero(usedCutout ? cutout : prepared.jpeg);
+      const heroSrc = setHero(up.hero);
       if ('locked' in result) {
         savePendingScan(source);
-        setPhase({ kind: 'locked', heroSrc, isCutout: usedCutout });
+        setPhase({ kind: 'locked', heroSrc, isCutout: up.isCutout });
       } else {
-        setPhase({ kind: 'done', result, heroSrc, isCutout: usedCutout, source });
+        setPhase({ kind: 'done', result, heroSrc, isCutout: up.isCutout, source });
       }
       showPreview(null);
       window.scrollTo({ top: 0 });
@@ -250,6 +253,14 @@ export default function ScanPage() {
             </div>
           </div>
           <div className={ui.colWide}>
+            {phase.kind === 'picking' ? (
+              <GarmentPicker
+                jpeg={phase.prepared.jpeg}
+                previewUrl={phase.url}
+                size={{ width: phase.prepared.width, height: phase.prepared.height }}
+                onDone={(r) => { URL.revokeObjectURL(phase.url); void onPicked(phase.prepared, r); }}
+              />
+            ) : (
             <ScanCapture
               working={working}
               step={phase.kind === 'working' ? phase.step : null}
@@ -258,6 +269,7 @@ export default function ScanPage() {
               onFile={onFile}
               onOpenRecent={onOpenRecent}
             />
+            )}
           </div>
         </section>
       )}

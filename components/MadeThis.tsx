@@ -5,6 +5,8 @@ import { browserClient, ensureSession } from '@/lib/db/browser';
 import { UnsupportedImageError } from '@/lib/image/prepare';
 import { MESSAGES, messageForError } from '@/lib/ui/messages';
 import { postCloset, removeUploaded, uploadPhoto } from '@/lib/ui/closetClient';
+import type { PickedPhoto } from '@/lib/image/garmentUpload';
+import { PhotoField } from './PhotoField';
 import { AddToCloset } from './AddToCloset';
 import { Button } from './Button';
 import ui from './ui.module.css';
@@ -24,6 +26,10 @@ export function MadeThis({ scanId, recipeId }: Props) {
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [photo, setPhoto] = useState<PickedPhoto | null>(null);
+  const [photoPending, setPhotoPending] = useState(false);
+  // A closed form forgets its photo choice.
+  useEffect(() => { if (!open) { setPhoto(null); setPhotoPending(false); } }, [open]);
 
   const lookup = useCallback(async () => {
     try {
@@ -45,15 +51,14 @@ export function MadeThis({ scanId, recipeId }: Props) {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (source.kind !== 'active') return;
-    const file = new FormData(e.currentTarget).get('photo');
     setError(null);
     let uploaded: string[] = [];
     try {
       let photoPath: string | null = null;
-      if (file instanceof File && file.size > 0) {
-        const photo = await uploadPhoto(file, setStep);
-        uploaded = photo.paths;
-        photoPath = photo.cutoutPath;
+      if (photo) {
+        const up = await uploadPhoto(photo, setStep, { cutoutOnly: true });
+        uploaded = up.paths;
+        photoPath = up.cutoutPath;
       }
       setStep('Adding it to your closet');
       const r = await postCloset({ action: 'made_this', sourceGarmentId: source.id, recipeId, photoPath });
@@ -104,14 +109,14 @@ export function MadeThis({ scanId, recipeId }: Props) {
       {open ? (
         <form className={c.form} onSubmit={(e) => void onSubmit(e)} aria-labelledby="made-title">
           <h2 id="made-title" className={c.formTitle}>Log your remake</h2>
-          <label className={c.field}>
-            Photo of the finished piece (optional)
-            <input className={`${c.input} ${c.fileInput}`} name="photo" type="file" disabled={working}
-              accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" />
-            <span className={c.fieldHint}>No photo? We will show the concept picture. Logging a remake is free.</span>
-          </label>
+          <div className={c.field}>
+            <span>Photo of the finished piece (optional)</span>
+            <PhotoField id="made-photo" label="Photo of the finished piece" className={`${c.input} ${c.fileInput}`} disabled={working}
+              onChange={setPhoto} onPending={setPhotoPending} onError={setError} />
+            <span className={c.fieldHint}>Wearing it? Tap just the piece. No photo? We will show the concept picture. Logging a remake is free.</span>
+          </div>
           <div className={c.detailActions}>
-            <Button type="submit" loading={working}>Save to closet</Button>
+            <Button type="submit" loading={working} disabled={photoPending}>Save to closet</Button>
             <button type="button" className={ui.choice} onClick={() => setOpen(false)} disabled={working}>Cancel</button>
           </div>
           {working ? (

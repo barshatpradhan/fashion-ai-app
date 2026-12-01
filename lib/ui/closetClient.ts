@@ -1,6 +1,7 @@
 'use client';
 import { browserClient, ensureSession } from '@/lib/db/browser';
-import { prepareImage, removeBackground } from '@/lib/image/prepare';
+import { removeBackground } from '@/lib/image/prepare';
+import { uploadPicked, type PickedPhoto } from '@/lib/image/garmentUpload';
 import { cropToContent } from '@/lib/image/crop';
 
 const BUCKET = 'garments';
@@ -22,33 +23,20 @@ export async function postCloset<T = Record<string, unknown>>(body: Record<strin
 export type UploadedPhoto = { imagePath: string; cutoutPath: string; paths: string[] };
 
 /**
- * Prepares a photo (HEIC, resize, JPEG), lifts it from its background and uploads both to the user's own
- * folder. Without a cut-out the original stands in. `paths` lists every object written (for cleanup).
+ * Uploads the photo the person chose in the garment picker to their own folder: a kept garment uploads only the
+ * garment (never the original); "Use the whole photo" uploads the original and its background-removed cut-out.
+ * `cutoutOnly` ("I made this") uploads only the garment's PNG. `paths` lists every object written (for cleanup).
  */
-export async function uploadPhoto(file: File, onStep?: (step: string) => void): Promise<UploadedPhoto> {
-  onStep?.('Preparing your photo');
+export async function uploadPhoto(photo: PickedPhoto, onStep?: (step: string) => void, opts: { cutoutOnly?: boolean } = {}): Promise<UploadedPhoto> {
   const userId = await ensureSession();
-  const prepared = await prepareImage(file);
-  onStep?.('Lifting it from the background');
-  const raw = await removeBackground(prepared.jpeg);
-  const cutout = raw ? await cropToContent(raw) : null; // trimmed to the garment
-  onStep?.('Uploading');
   const storage = browserClient().storage.from(BUCKET);
-  const id = crypto.randomUUID();
-  const imagePath = `${userId}/${id}.jpg`;
-  const up = await storage.upload(imagePath, prepared.jpeg, { contentType: 'image/jpeg', upsert: false });
-  if (up.error) throw new Error('image_not_found');
-  const paths = [imagePath];
-  let cutoutPath = imagePath;
-  if (cutout) {
-    const p = `${userId}/${id}-cutout.png`;
-    const upCut = await storage.upload(p, cutout, { contentType: 'image/png', upsert: false });
-    if (!upCut.error) {
-      cutoutPath = p;
-      paths.push(p);
-    }
-  }
-  return { imagePath, cutoutPath, paths };
+  const r = await uploadPicked(userId, photo.prepared, photo.pick, {
+    upload: async (path, blob, contentType) => !(await storage.upload(path, blob, { contentType, upsert: false })).error,
+  }, {
+    cutoutOnly: opts.cutoutOnly, onStep,
+    lift: async (jpeg) => { const raw = await removeBackground(jpeg); return raw ? cropToContent(raw) : null; },
+  });
+  return { imagePath: r.imagePath, cutoutPath: r.cutoutPath, paths: r.paths };
 }
 
 /** Best-effort cleanup of objects uploaded for a request the server refused (RLS: own folder only). */
