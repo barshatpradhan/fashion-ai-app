@@ -384,4 +384,18 @@ describe('runAnalyze: the garment cut out by name', () => {
     await runAnalyze(U, body, { ...s.deps, segment, repo: { ...s.repo, upload: vi.fn() } });
     expect(segment).not.toHaveBeenCalled();
   });
+
+  // The cut-out the device uploaded is no longer used once the server made one: remove it, so deleting the scan's
+  // images later leaves nothing behind. Never the photo itself (the device sends the photo as its cut-out when it
+  // had none).
+  it('removes the replaced device cut-out, never the photo', async () => {
+    const s = setup();
+    const removeObjects = vi.fn(async () => {});
+    await runAnalyze(U, body, { ...s.deps, segment: vi.fn(async () => PNG), repo: { ...s.repo, upload: vi.fn(async () => {}), removeObjects } });
+    expect(removeObjects).toHaveBeenCalledWith([body.cutoutPath]);
+    const same = setup();
+    const removeSame = vi.fn(async () => {});
+    await runAnalyze(U, { ...body, cutoutPath: body.imagePath }, { ...same.deps, segment: vi.fn(async () => PNG), repo: { ...same.repo, upload: vi.fn(async () => {}), removeObjects: removeSame } });
+    expect(removeSame).not.toHaveBeenCalled();
+  });
 });

@@ -17,7 +17,17 @@ type Props = {
   recent: RecentScan[];
   onFile: (file: File) => void;
   onOpenRecent: (scan: RecentScan) => void;
+  /**
+   * Remove a recent scan's images (owner, 2026-12-01). 'in_closet': the scan is saved as a closet piece, so its
+   * images stay until the piece is removed there. Without it, no remove buttons are shown.
+   */
+  onRemoveRecent?: (scan: RecentScan) => Promise<'ok' | 'in_closet' | 'error'>;
 };
+
+const REMOVE_NOTE = {
+  in_closet: 'This scan is in your closet. Remove the piece there first.',
+  error: 'We could not remove that scan. Please try again.',
+} as const;
 
 function isImage(file: File): boolean {
   return file.type.startsWith('image/') || /\.(heic|heif)$/i.test(file.name);
@@ -27,8 +37,22 @@ function isImage(file: File): boolean {
  * The scan screen's capture area: a viewfinder (drop target, photo preview, scan line and live step),
  * the recent-scans strip, and a Photo / Upload switch with one shutter button.
  */
-export function ScanCapture({ working, step, preview, recent, onFile, onOpenRecent }: Props) {
+export function ScanCapture({ working, step, preview, recent, onFile, onOpenRecent, onRemoveRecent }: Props) {
   const [mode, setMode] = useState<'photo' | 'upload'>('photo');
+  /** The recent scan asking "Remove this scan?", the one being removed, and what the last removal said. */
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [removeNote, setRemoveNote] = useState<string | null>(null);
+
+  async function remove(r: RecentScan) {
+    if (!onRemoveRecent) return;
+    setRemoving(r.id);
+    setRemoveNote(null);
+    const result = await onRemoveRecent(r).catch(() => 'error' as const);
+    setRemoving(null);
+    setConfirming(null);
+    if (result !== 'ok') setRemoveNote(REMOVE_NOTE[result]);
+  }
   const [dragging, setDragging] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
   const files = useRef<HTMLInputElement>(null);
@@ -98,21 +122,40 @@ export function ScanCapture({ working, step, preview, recent, onFile, onOpenRece
           </div>
           <ul className={s.recentList} aria-label="Recent scans">
             {recent.map((r) => (
-              <li key={r.id}>
+              <li key={r.id} className={s.thumbItem}>
                 <button
                   type="button"
                   className={s.thumb}
                   aria-label={`Open ${r.name}`}
                   title={r.name}
-                  disabled={working}
+                  disabled={working || removing === r.id}
                   onClick={() => onOpenRecent(r)}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- signed Storage URL */}
                   <img src={r.thumb} alt="" data-cutout={r.isCutout || undefined} />
                 </button>
+                {onRemoveRecent && confirming !== r.id ? (
+                  <button
+                    type="button"
+                    className={s.thumbRemove}
+                    aria-label={`Remove ${r.name}`}
+                    disabled={working || removing !== null}
+                    onClick={() => { setRemoveNote(null); setConfirming(r.id); }}
+                  >
+                    <span aria-hidden="true">×</span>
+                  </button>
+                ) : null}
+                {confirming === r.id ? (
+                  <div className={s.thumbConfirm} role="group" aria-label={`Remove ${r.name}?`}>
+                    <span>Remove this scan?</span>
+                    <button type="button" disabled={removing === r.id} onClick={() => void remove(r)}>Remove</button>
+                    <button type="button" disabled={removing === r.id} onClick={() => setConfirming(null)}>Keep</button>
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>
+          {removeNote ? <p className={ui.note} role="alert">{removeNote}</p> : null}
         </section>
       ) : null}
 

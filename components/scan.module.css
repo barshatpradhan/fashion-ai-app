@@ -322,3 +322,76 @@
     transform: none;
   }
 }
+
+/* Removing a recent scan (owner, 2026-12-01): a small × on each thumbnail, then an inline "Remove this scan?". */
+.thumbItem {
+  position: relative;
+}
+
+.thumbRemove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--ice);
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--slate);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* A bigger tap area than the visible circle. */
+.thumbRemove::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
+
+.thumbRemove:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.thumbRemove:focus-visible {
+  outline: 2px solid var(--deep);
+  outline-offset: 2px;
+}
+
+.thumbConfirm {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-sm); /* matches the thumbnail */
+  background: color-mix(in srgb, var(--white) 94%, transparent);
+  font-size: var(--text-xs);
+  text-align: center;
+  color: var(--slate);
+}
+
+.thumbConfirm button {
+  min-width: 64px;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--ice);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  font: inherit;
+  color: var(--slate);
+  cursor: pointer;
+}
+
+.thumbConfirm button:first-of-type {
+  border-color: var(--slate);
+  background: var(--slate);
+  color: var(--white);
+}

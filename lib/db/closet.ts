@@ -228,7 +228,9 @@ async function saveScan(userId: string, b: Body, deps: ClosetDeps): Promise<Clos
 }
 
 /** The garment cut out of the stored photo by name and stored, or null (any failure: the uploaded cut-out stays). */
-async function garmentCutout(userId: string, deps: ClosetDeps, imagePath: string, prompt: string): Promise<string | null> {
+async function garmentCutout(
+  userId: string, deps: ClosetDeps, imagePath: string, uploadedCutout: string, prompt: string,
+): Promise<string | null> {
   const { repo, segment } = deps;
   if (!segment || !repo.download || !repo.upload) return null;
   try {
@@ -236,6 +238,10 @@ async function garmentCutout(userId: string, deps: ClosetDeps, imagePath: string
     if (!png) return null;
     const path = `${userId}/${randomUUID()}-garment.png`;
     await repo.upload(path, png, 'image/png');
+    // The device's cut-out is no longer used; the photo itself (sent as the cut-out when there was none) stays.
+    if (uploadedCutout !== imagePath) {
+      await repo.removeObjects([uploadedCutout]).catch((e) => console.warn('closet: could not remove the replaced cut-out', e));
+    }
     return path;
   } catch (err) {
     console.warn('closet: garment cut-out failed; keeping the uploaded one', err);
@@ -251,7 +257,7 @@ async function addPhoto(userId: string, b: Body, deps: ClosetDeps, category: 'cl
   // Inside the paid upload, so a refused upload never pays for a cut-out.
   return withUpload(userId, deps, async () => insertUploaded(userId, deps.repo, {
     userId, scanId: null, category, name, imagePath,
-    cutoutPath: await garmentCutout(userId, deps, imagePath, closetPrompt(tags, typeof b.name === 'string' ? b.name : null)) ?? cutoutPath,
+    cutoutPath: await garmentCutout(userId, deps, imagePath, cutoutPath, closetPrompt(tags, typeof b.name === 'string' ? b.name : null)) ?? cutoutPath,
     imageKind: 'photo', tags, sourceGarmentId: null, recipeId: null,
   }));
 }

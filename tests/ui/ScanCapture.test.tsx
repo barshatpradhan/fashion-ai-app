@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 
 vi.mock('next/link', () => ({
@@ -131,5 +131,43 @@ describe('ScanCapture', () => {
     expect(preview).toMatch(/width:\s*100%/);
     expect(preview).toMatch(/height:\s*100%/);
     expect(preview).toMatch(/object-fit:\s*contain/);
+  });
+
+  // Owner, 2026-12-01: let the user remove scanned images from the scan page. Two steps, so one stray tap removes nothing.
+  describe('removing a recent scan', () => {
+    it('asks first, then removes on "Remove"; "Keep" cancels', async () => {
+      const onRemoveRecent = vi.fn(async () => 'ok' as const);
+      setup({ recent, onRemoveRecent });
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Denim jacket' }));
+      expect(onRemoveRecent).not.toHaveBeenCalled();
+      expect(screen.getByText('Remove this scan?')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+      expect(screen.queryByText('Remove this scan?')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Denim jacket' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+      await waitFor(() => expect(onRemoveRecent).toHaveBeenCalledWith(recent[0]));
+    });
+
+    it('a scan saved in the closet is not removed, and says why', async () => {
+      setup({ recent, onRemoveRecent: vi.fn(async () => 'in_closet' as const) });
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Striped shirt' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+      await waitFor(() => expect(screen.getByText(/in your closet/)).toBeTruthy());
+    });
+
+    it('a failure says so', async () => {
+      setup({ recent, onRemoveRecent: vi.fn(async () => 'error' as const) });
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Striped shirt' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+      await waitFor(() => expect(screen.getByText(/could not remove/i)).toBeTruthy());
+    });
+
+    it('no remove buttons without a handler, or while a scan is working', () => {
+      const { unmount } = setup({ recent });
+      expect(screen.queryByRole('button', { name: /^Remove / })).toBeNull();
+      unmount();
+      setup({ recent, onRemoveRecent: vi.fn(), working: true });
+      for (const b of screen.getAllByRole('button', { name: /^Remove / })) expect((b as HTMLButtonElement).disabled).toBe(true);
+    });
   });
 });

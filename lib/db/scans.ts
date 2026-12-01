@@ -60,6 +60,8 @@ export interface ScanRepo {
   download(path: string): Promise<Uint8Array>;
   /** Store a server-made image in the user's folder (the garment cut-out). */
   upload?(path: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  /** Remove the user's own stored objects (the device cut-out a server cut-out replaced). */
+  removeObjects?(paths: string[]): Promise<void>;
   insertScan(scan: NewScan): Promise<string>;
   /** Re-attach freshly uploaded images to a cached scan whose images were deleted. */
   attachImages(scanId: string, imagePath: string, cutoutPath: string): Promise<void>;
@@ -240,6 +242,10 @@ export async function runAnalyze(userId: string, input: unknown, deps: AnalyzeDe
         const path = `${userId}/${randomUUID()}-garment.png`;
         await repo.upload(path, png, 'image/png');
         finalCutout = path;
+        // The device's cut-out is no longer used; the photo itself (sent as the cut-out when there was none) stays.
+        if (cutoutPath !== imagePath) {
+          await repo.removeObjects?.([cutoutPath]).catch((e) => console.warn('could not remove the replaced cut-out', e));
+        }
       }
     } catch (err) {
       console.warn('garment cut-out failed; keeping the uploaded one', err);
@@ -338,6 +344,10 @@ export function supabaseScanRepo(): ScanRepo {
     },
     async upload(path, bytes, contentType) {
       const { error } = await db.storage.from(BUCKET).upload(path, bytes, { contentType, upsert: false });
+      if (error) throw error;
+    },
+    async removeObjects(paths) {
+      const { error } = await db.storage.from(BUCKET).remove(paths);
       if (error) throw error;
     },
     async insertScan(s) {

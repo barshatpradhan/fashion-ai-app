@@ -11,7 +11,8 @@ import { cropToContent } from '@/lib/image/crop';
 import { MESSAGES, messageForError, isExpectedOutcome } from '@/lib/ui/messages';
 import { ResultView, type AnalyzeResponse, type ScanSource } from '@/components/ResultView';
 import { ScanCapture } from '@/components/ScanCapture';
-import { loadRecentScans, supabaseRecentScans, type RecentScan } from '@/lib/ui/recentScans';
+import { loadRecentScans, removeRecentScan, supabaseRecentScans, type RecentScan } from '@/lib/ui/recentScans';
+import { postCloset } from '@/lib/ui/closetClient';
 import { savePendingScan, takePendingScan } from '@/lib/ui/pendingScan';
 import ui from '@/components/ui.module.css';
 import s from '@/components/result.module.css';
@@ -285,6 +286,11 @@ export default function ScanPage() {
               recent={recent}
               onFile={onFile}
               onOpenRecent={onOpenRecent}
+              onRemoveRecent={async (r) => {
+                const result = await removeRecentScan(r.id, postCloset);
+                if (result === 'ok') await refreshRecent();
+                return result;
+              }}
             />
             )}
           </div>

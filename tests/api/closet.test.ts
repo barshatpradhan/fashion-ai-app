@@ -223,6 +223,8 @@ describe('quick_add: the garment cut out by name', () => {
     const [path] = upload.mock.calls[0] as unknown as [string];
     expect(path).toMatch(new RegExp(`^${U}/.+-garment\.png$`));
     expect([...w.garments.values()][0].cutoutPath).toBe(path);
+    // The device's cut-out it replaced is removed.
+    expect(w.repo.removeObjects).toHaveBeenCalledWith([`${U}/a-cutout.png`]);
   });
 
   it('keeps the uploaded cut-out when segmenting finds nothing or throws', async () => {
