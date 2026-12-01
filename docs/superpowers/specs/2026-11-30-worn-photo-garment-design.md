@@ -88,6 +88,10 @@ photo → prepareImage → "Keep just the garment?" screen (the photo, large)
                                                      "Use the whole photo" and "Choose another photo"
 ```
 
+**Closet and "I made this"** *(my call, from review)*: the tap screen opens as soon as the photo is picked in the
+form, before "Save"; the chosen result (cut garment or "whole photo") is kept in the form and uploaded on "Save".
+"I made this" uploads only the transparent cut-out after "Keep this" (that path keeps only the cut-out today).
+
 Copy (exact): title "Keep just the garment?"; help "Wearing it in the photo? Tap the piece you want to keep.";
 buttons "Use the whole photo", "Keep this", "Undo", "Choose another photo"; while loading the model "Getting ready…";
 a too-small selection "Tap closer to the middle of the garment."
@@ -113,10 +117,17 @@ a too-small selection "Tap closer to the middle of the garment."
 The scan prompt gains one rule: when garments are layered, describe only the outermost, most visible garment (its
 type, fabric, fibre and colours). With tapping this mostly matters for "Use the whole photo".
 
-### 5.5 Loading and speed
+### 5.5 Loading and speed *(my calls, from review)*
 
-- The model is preloaded on the scan page and on the closet and "I made this" screens (skipped when the browser asks
-  to save data). The photo is read once (the slow part, in the worker); each tap is then fast.
+- **Where from:** the model files load from Hugging Face (`Xenova/sam-vit-base`, quantized), pinned to one commit
+  (`revision`), the same way today's cut-out loads its model from its provider's CDN. Only model files are fetched;
+  photos never leave the phone. The download size is recorded in `docs/models.md`.
+- **When:** the model starts downloading when a photo is picked and the tap screen opens, never on page load, so a
+  phone does not fetch two large models up front. Today's imgly preload on the scan page stays as it is.
+- **No cross-origin isolation:** the site's headers are not changed (COOP/COEP could break image loading). The model
+  uses WebGPU where the phone has it and single-thread wasm otherwise; a phone too slow to read the photo within
+  20 s gets the "We can't cut out a garment…" screen, which still offers "Use the whole photo".
+- The photo is read once (the slow part, in the worker); each tap is then fast.
 - Budget on a mid-range phone, once the model is downloaded: reading the photo within the 20 s timeout; each tap's
   outline within about 1 s.
 
