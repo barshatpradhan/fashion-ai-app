@@ -36,6 +36,8 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
 export class GarmentSession {
   private gen = 0;
   private photoId: number | null = null;
+  /** The photo being (or last) read: opening the same photo again reuses it (React mounts the picker twice in dev). */
+  private reading: { jpeg: Blob; id: Promise<number> } | null = null;
   private readonly downloadMs: number;
   private readonly embedMs: number;
   private readonly maskMs: number;
@@ -57,12 +59,19 @@ export class GarmentSession {
       await Promise.race([ready, new Promise((r) => setTimeout(r, 0))]);
       if (!loaded) onWaiting?.();
       await withTimeout(ready, this.downloadMs, 'model download');
-      const id = await withTimeout(this.backend.embed(jpeg), this.embedMs, 'reading the photo');
+      if (this.reading?.jpeg !== jpeg) {
+        const started = performance.now();
+        const id = this.backend.embed(jpeg);
+        id.then(() => console.info(`garment picker: read the photo in ${Math.round(performance.now() - started)} ms`), () => {});
+        this.reading = { jpeg, id };
+      }
+      const id = await withTimeout(this.reading.id, this.embedMs, 'reading the photo');
       if (gen !== this.gen) return 'failed';
       this.photoId = id;
       return 'ready';
     } catch (err) {
       console.warn('garment picker unavailable', err);
+      if (gen === this.gen) this.reading = null;
       return 'failed';
     }
   }
@@ -87,27 +96,7 @@ export class GarmentSession {
   }
 }
 
-/**
- * Run jobs on the first device that works, and keep using it: WebGPU can load the quantized model yet fail when it
- * runs, so a failure at run time also moves on to the next device (wasm). Used by the worker.
- */
-export function withDeviceFallback<D extends string>(devices: readonly D[]) {
-  let from = 0;
-  return async function run<T>(job: (device: D) => Promise<T>): Promise<T> {
-    let last: unknown;
-    for (let i = from; i < devices.length; i++) {
-      try {
-        const out = await job(devices[i]);
-        from = i;
-        return out;
-      } catch (err) {
-        last = err;
-        console.warn(`garment picker: ${devices[i]} failed`, err);
-      }
-    }
-    throw last;
-  };
-}
+export { withDeviceFallback } from '@/lib/image/deviceFallback';
 
 // ------------------------------------------------------------------ the worker backend
 
@@ -123,7 +112,9 @@ function workerBackend(): SamBackend {
   const call = <T>(msg: Record<string, unknown>, transfer: Transferable[] = []): Promise<T> => {
     if (!worker) {
       worker = new Worker(new URL('./sam.worker.ts', import.meta.url), { type: 'module' });
-      worker.onmessage = (e: MessageEvent<{ id: number; ok: boolean; result?: unknown; error?: string }>) => {
+      worker.onmessage = (e: MessageEvent<{ id: number; ok: boolean; result?: unknown; error?: string; device?: string }>) => {
+        if (e.data.device) console.info(`garment picker: running on ${e.data.device}`);
+        if (!e.data.ok && e.data.error) console.warn(`garment picker worker: ${e.data.error}`);
         const p = pending.get(e.data.id);
         if (!p) return;
         pending.delete(e.data.id);

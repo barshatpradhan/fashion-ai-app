@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { GarmentSession, preloadSam, withDeviceFallback, type SamBackend } from '@/lib/image/samModel';
+import { readFileSync } from 'node:fs';
+import { GarmentSession, preloadSam, type SamBackend } from '@/lib/image/samModel';
+import { withDeviceFallback } from '@/lib/image/deviceFallback';
 import type { Mask } from '@/lib/image/garmentMask';
 
 const MASK: Mask = { alpha: new Uint8ClampedArray([255, 0]), width: 2, height: 1 };
@@ -65,6 +67,17 @@ describe('GarmentSession', () => {
     expect(await s.select([{ x: 0, y: 0 }])).toBeNull();
   });
 
+  it('opening the same photo again (the picker mounted twice) reads it only once', async () => {
+    const b = backend({ embed: vi.fn(() => later(20, 7)) });
+    const s = new GarmentSession(b, fast);
+    const first = s.open(jpeg);
+    s.close();
+    expect(await s.open(jpeg)).toBe('ready');
+    await first;
+    expect(b.embed).toHaveBeenCalledTimes(1);
+    expect(await s.select([{ x: 0, y: 0 }])).toBe(MASK);
+  });
+
   it('a second photo while the first is still being read: the first never yields a mask, the second does', async () => {
     let id = 0;
     const b = backend({ embed: (j: Blob) => later(j === jpeg ? 30 : 5, ++id) });
@@ -119,5 +132,13 @@ describe('withDeviceFallback', () => {
   it('rethrows when every device fails', async () => {
     const run = withDeviceFallback(['webgpu', 'wasm'] as const);
     await expect(run(async () => { throw new Error('no'); })).rejects.toThrow('no');
+  });
+});
+
+describe('worker bundling', () => {
+  // The worker must not import the module that creates it: the circular import bundles them together and the
+  // worker never starts (seen in the browser check, 2026-12-01).
+  it('sam.worker.ts does not import samModel.ts', () => {
+    expect(readFileSync('lib/image/sam.worker.ts', 'utf8')).not.toMatch(/from '@\/lib\/image\/samModel'/);
   });
 });

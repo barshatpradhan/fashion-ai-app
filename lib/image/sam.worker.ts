@@ -4,7 +4,7 @@
  * replies: { id, ok, result | error }. Quantized weights only, pinned to one commit (docs/models.md).
  */
 import { AutoProcessor, RawImage, SamModel, Tensor, env } from '@huggingface/transformers';
-import { withDeviceFallback } from '@/lib/image/samModel';
+import { withDeviceFallback } from '@/lib/image/deviceFallback';
 
 const MODEL = 'Xenova/sam-vit-base';
 const REVISION = 'e9ff25bcbb89d0be0758fcdf28e91193bb7eb6e9';
@@ -52,6 +52,7 @@ async function embed(jpeg: Blob): Promise<number> {
     const embeddings = await (model as unknown as { get_image_embeddings(i: unknown): Promise<Record<string, Tensor>> })
       .get_image_embeddings(inputs);
     device = d;
+    console.info(`garment picker worker: photo read on ${d}`);
     current = { id: ++nextId, embeddings, originalSizes: inputs.original_sizes, reshapedSizes: inputs.reshaped_input_sizes };
     return current.id;
   });
@@ -90,7 +91,8 @@ self.onmessage = async (e: MessageEvent<{ id: number; type: string; jpeg?: Blob;
       await onDevice((d) => load(d));
       self.postMessage({ id, ok: true });
     } else if (type === 'embed') {
-      self.postMessage({ id, ok: true, result: await embed(e.data.jpeg!) });
+      const photo = await embed(e.data.jpeg!);
+      self.postMessage({ id, ok: true, result: photo, device });
     } else if (type === 'mask') {
       const m = await mask(e.data.photoId!, e.data.points!);
       self.postMessage({ id, ok: true, result: m }, [m.alpha.buffer]);
