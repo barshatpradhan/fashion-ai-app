@@ -84,7 +84,7 @@ describe('rules across rows', () => {
 describe('payloads', () => {
   it('detail has exactly the detail table\'s columns (what 0013 kb_import writes)', () => {
     const cols: Record<string, string[]> = {
-      redesign: ['body', 'difficulty', 'time_estimate', 'tools', 'steps', 'result', 'garment_types', 'skills'],
+      redesign: ['body', 'difficulty', 'time_estimate', 'tools', 'steps', 'result', 'garment_types', 'skills', 'edit_area'],
       history: ['named_style', 'body', 'era', 'sources'],
       fabric: ['fabric', 'material_kind', 'body', 'made', 'recognise', 'care', 'sewing_tips', 'cutting_tips', 'history', 'history_sources'],
       garment: ['garment_type', 'body', 'parts', 'construction', 'recognise', 'remakes_well', 'common_fabrics', 'history', 'history_sources'],
@@ -229,5 +229,20 @@ describe('history.csv: pattern rows', () => {
   it('a pattern row can be published with two sources', () => {
     const e = payloadToEntry(toPayloads(files({ history: [hist({ named_style: 'animal-print' })] }))[0], 'draft');
     expect(reviewBlocker(e)).toBeNull();
+  });
+});
+
+// Owner, 2026-12-01: masked Concept editing. A recipe names the part it changes (edit_area), so only that part of the
+// garment is redrawn and the rest stays the original photo.
+describe('recipes.csv: edit_area', () => {
+  it('is optional, and when given is one of the known areas', () => {
+    expect(v('redesign', recipe({ edit_area: 'sleeves' }))).toBe('');
+    expect(v('redesign', recipe({ edit_area: '' }))).toBe('');
+    expect(v('redesign', recipe({ edit_area: 'armpits' }))).toMatch(/edit_area/);
+  });
+  it('is carried to the entry, and always sent (null when blank)', () => {
+    const p = toPayloads(files({ redesign: [recipe({ edit_area: 'hem' })] }))[0];
+    expect(payloadToEntry(p, 'draft').editArea).toBe('hem');
+    expect(toPayloads(files({ redesign: [recipe()] }))[0].detail).toHaveProperty('edit_area', null);
   });
 });

@@ -314,3 +314,37 @@ describe('runRender briefs the image model with the scan photo', () => {
     expect(deps.generateImage).not.toHaveBeenCalled();
   });
 });
+
+// Owner, 2026-12-01: masked Concept editing. A recipe that changes one part is drawn as a small edit of the garment's
+// cut-out; anything that does not work out falls back to the whole-garment Concept.
+describe('runRender: masked editing', () => {
+  beforeEach(() => vi.clearAllMocks());
+  const MASKED = new Uint8Array([9, 9]);
+  const withArea = async (editArea: string | undefined, cutout: Uint8Array | null, masked: Uint8Array | null | 'throw') => {
+    const s = setup({ premium: true });
+    const free = { ...ENTRIES.find((e) => e.id === 'r-free')!, editArea };
+    (s.repo.loadReviewedEntries as ReturnType<typeof vi.fn>).mockResolvedValue([...ENTRIES.filter((e) => e.id !== 'r-free'), free]);
+    s.repo.scanCutout = vi.fn(async () => cutout);
+    const maskedImage = vi.fn(async () => { if (masked === 'throw') throw new Error('fal down'); return masked; });
+    const deps = { ...s.deps, maskedImage };
+    await runRender(U, { scanId: SID, recipeId: 'r-free' }, deps);
+    return { maskedImage, deps, repo: s.repo };
+  };
+
+  it('a recipe with a part and a scan with a cut-out: the masked edit is the Concept', async () => {
+    const { maskedImage, deps, repo } = await withArea('sleeves', new Uint8Array([5]), MASKED);
+    expect(maskedImage).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ editArea: 'sleeves' }), new Uint8Array([5]));
+    expect(deps.generateImage).not.toHaveBeenCalled();
+    expect(repo.upload).toHaveBeenCalledWith(expect.any(String), MASKED);
+  });
+
+  it('falls back to the whole Concept: no part, a whole-garment recipe, no cut-out, nothing found, or a failure', async () => {
+    for (const [area, cutout, masked] of [
+      [undefined, new Uint8Array([5]), MASKED], ['whole', new Uint8Array([5]), MASKED], ['sleeves', null, MASKED],
+      ['sleeves', new Uint8Array([5]), null], ['sleeves', new Uint8Array([5]), 'throw'],
+    ] as const) {
+      const { deps } = await withArea(area, cutout, masked);
+      expect(deps.generateImage, String(area)).toHaveBeenCalledTimes(1);
+    }
+  });
+});

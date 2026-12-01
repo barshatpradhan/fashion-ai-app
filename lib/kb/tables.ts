@@ -6,7 +6,7 @@
  * Lists in CSV cells are `|`-separated. Every row is imported as a draft; only `kb:review` publishes it.
  */
 import { parse } from 'csv-parse/sync';
-import { NAMED_STYLES, GENERIC_TAGS, MATERIALS, GARMENT_TYPES, FIBRES, FABRICS, HISTORY_SUBJECTS } from '@/lib/domain/vocabulary';
+import { NAMED_STYLES, GENERIC_TAGS, MATERIALS, GARMENT_TYPES, FIBRES, FABRICS, HISTORY_SUBJECTS, EDIT_AREAS } from '@/lib/domain/vocabulary';
 import type { KbKind } from '@/lib/domain/types';
 
 export const RESULT_MAX = 400;
@@ -97,13 +97,15 @@ const notIn = (values: string[], set: Set<string>, what: string) =>
 // ------------------------------------------------------------------ recipes
 const recipes: TableDef = {
   kind: 'redesign', table: 'kb_recipes', file: 'recipes.csv',
-  columns: ['id', 'title', 'body', 'tags', 'difficulty', 'time_estimate', 'tools', 'steps', 'result', 'garment_types', 'skills'],
+  columns: ['id', 'title', 'body', 'tags', 'difficulty', 'time_estimate', 'tools', 'steps', 'result', 'garment_types', 'skills', 'edit_area'],
   validate(row) {
     const errors = common(row, 'redesign', splitList(row.tags));
     if (!(DIFFICULTIES as readonly string[]).includes(row.difficulty)) errors.push(`difficulty must be one of ${DIFFICULTIES.join('|')}`);
     if (splitList(row.steps).length === 0) errors.push('steps must not be empty');
     if ((row.result ?? '').trim().length > RESULT_MAX) errors.push(`result must be ${RESULT_MAX} characters or fewer`);
     if (splitList(row.garment_types).length === 0) errors.push('garment_types must list the garments it is made from');
+    const area = (row.edit_area ?? '').trim();
+    if (area && !(EDIT_AREAS as readonly string[]).includes(area)) errors.push(`edit_area must be one of ${EDIT_AREAS.join('|')}`);
     errors.push(...notIn(splitList(row.garment_types), garmentTypes, 'garment type'));
     return errors;
   },
@@ -113,7 +115,7 @@ const recipes: TableDef = {
       detail: {
         body: bodyOf(row.body), difficulty: row.difficulty || null, time_estimate: text(row.time_estimate),
         tools: splitList(row.tools), steps: splitList(row.steps), result: text(row.result),
-        garment_types: splitList(row.garment_types), skills: splitList(row.skills),
+        garment_types: splitList(row.garment_types), skills: splitList(row.skills), edit_area: text(row.edit_area),
       },
     };
   },

@@ -22,7 +22,7 @@ function fromDetail(kind: KbKind, d: Detail | null): Partial<KbEntry> {
     case 'redesign':
       return {
         difficulty: str(d.difficulty) as KbEntry['difficulty'], timeEstimate: str(d.time_estimate), tools: list(d.tools),
-        steps: list(d.steps), result: str(d.result), garmentTypes: list(d.garment_types), skills: list(d.skills),
+        steps: list(d.steps), result: str(d.result), garmentTypes: list(d.garment_types), skills: list(d.skills), editArea: str(d.edit_area),
       };
     case 'history':
       return { namedStyle: str(d.named_style), era: str(d.era), sources: (list(d.sources) as Source[] | undefined) };

@@ -45,6 +45,8 @@ export type KbEntry = {
   /** What the finished piece looks like. Briefs the Concept image; never shown as a claim. */
   result?: string;
   garmentTypes?: string[];
+  /** The part this recipe changes (masked Concept editing); absent means the whole garment. */
+  editArea?: string;
   skills?: string[];
   // history (kb_history)
   namedStyle?: string;

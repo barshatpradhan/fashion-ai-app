@@ -7,7 +7,7 @@ import { loadScanState, supabaseCorrectionRepo, type CorrectionRepo } from '@/li
 import { matchEntries } from '@/lib/domain/matching';
 import { garmentHistoryTitle, profileHistory } from '@/lib/ui/result';
 import { writeGuide } from '@/lib/ai/writer';
-import { generateConceptImage } from '@/lib/ai/imageGen';
+import { generateConceptImage, generateMaskedConcept } from '@/lib/ai/imageGen';
 import { withGuard } from '@/lib/ai/guard';
 import { AiRateLimitError, AiBadOutputError, AiTimeoutError } from '@/lib/ai/errors';
 import type { VisionResult } from '@/lib/ai/visionSchema';
@@ -26,7 +26,8 @@ export type StoredGuide = { id: string; body: GuideBody; afterImagePath: string 
  * How Concepts are made. Stored with the provider ("openai:photo-v1"); a Concept made another way (the old
  * text-only prompt) is regenerated once, the next time someone opens that guide.
  */
-export const CONCEPT_VERSION = 'photo-v1';
+// masked-v1 (2026-12-01): small redesigns are masked edits of the cut-out; earlier Concepts are redrawn when next opened.
+export const CONCEPT_VERSION = 'masked-v1';
 const isCurrentConcept = (g: StoredGuide | null) => Boolean(g?.afterImagePath && g.imageProvider?.endsWith(`:${CONCEPT_VERSION}`));
 
 export interface GuideRepo extends CorrectionRepo {
@@ -38,6 +39,8 @@ export interface GuideRepo extends CorrectionRepo {
   upload(path: string, png: Uint8Array): Promise<void>;
   /** The scan's original photo (never the cut-out), or null when its images were deleted. */
   scanPhoto(scanId: string): Promise<Uint8Array | null>;
+  /** The scan's garment cut-out (the server's garment cut-out when it made one); null when it has none of its own. */
+  scanCutout?(scanId: string): Promise<Uint8Array | null>;
   signedUrl(path: string): Promise<string>;
 }
 
@@ -45,6 +48,11 @@ export type GuideDeps = {
   repo: GuideRepo;
   write: (v: VisionResult, recipe: KbEntry, history: KbEntry[], garment: KbEntry | null) => Promise<GuideBody>;
   generateImage: (v: VisionResult, recipe: KbEntry, photo: Uint8Array | null) => Promise<Uint8Array>;
+  /**
+   * Masked editing (owner, 2026-12-01): the Concept as a small edit of the garment's cut-out, changing only the part
+   * the recipe names; null when it cannot (the whole-garment Concept is drawn instead). Optional.
+   */
+  maskedImage?: (v: VisionResult, recipe: KbEntry, cutout: Uint8Array) => Promise<Uint8Array | null>;
   imageProvider: string;
   /** The image model that runs for this provider, with or without the scan photo (recorded in ai_outputs). */
   imageModel?: (withPhoto: boolean) => string;
@@ -167,10 +175,27 @@ export async function runRender(userId: string, input: unknown, deps: GuideDeps)
     savedPath = await deps.guard(
       `render:${CONCEPT_VERSION}:${r.scanId}:${r.recipe.id}:${r.stateKey}`,
       async () => {
-        // The real garment goes to the image model, so the Concept keeps its colours and print.
-        const photo = await repo.scanPhoto(r.scanId).catch(() => null);
-        model = deps.imageModel?.(photo !== null) ?? null;
-        const png = await deps.generateImage(correctedVision(r), r.recipe, photo);
+        // A recipe that changes one part: only that part of the garment's cut-out is redrawn, the rest stays the
+        // user's own photo (owner, 2026-12-01). Anything that does not work out falls back to the whole Concept.
+        const v = correctedVision(r);
+        let png: Uint8Array | null = null;
+        const area = r.recipe.editArea;
+        if (deps.maskedImage && area && area !== 'whole' && repo.scanCutout) {
+          const cutout = await repo.scanCutout(r.scanId).catch(() => null);
+          if (cutout) {
+            png = await deps.maskedImage(v, r.recipe, cutout).catch((err) => {
+              console.warn('masked Concept failed; drawing the whole Concept', err);
+              return null;
+            });
+            if (png) model = deps.imageModel?.(true) ?? null;
+          }
+        }
+        if (!png) {
+          // The real garment goes to the image model, so the Concept keeps its colours and print.
+          const photo = await repo.scanPhoto(r.scanId).catch(() => null);
+          model = deps.imageModel?.(photo !== null) ?? null;
+          png = await deps.generateImage(v, r.recipe, photo);
+        }
         await repo.upload(path, png);
         return path;
       },
@@ -225,6 +250,13 @@ export function supabaseGuideRepo(): GuideRepo {
       const file = await db.storage.from(PHOTO_BUCKET).download(data.image_path as string);
       return file.data ? new Uint8Array(await file.data.arrayBuffer()) : null;
     },
+    async scanCutout(scanId) {
+      const { data, error } = await db.from('scans').select('image_path, cutout_path').eq('id', scanId).maybeSingle();
+      // A scan whose "cut-out" is the photo itself has no cut-out to edit.
+      if (error || !data?.cutout_path || data.cutout_path === data.image_path) return null;
+      const file = await db.storage.from(PHOTO_BUCKET).download(data.cutout_path as string);
+      return file.data ? new Uint8Array(await file.data.arrayBuffer()) : null;
+    },
     async upload(path, png) {
       const { error } = await db.storage.from(AI_BUCKET).upload(path, png, { contentType: 'image/png', upsert: true });
       if (error) throw error;
@@ -240,7 +272,7 @@ export function supabaseGuideRepo(): GuideRepo {
 export function defaultGuideDeps(): GuideDeps {
   const e = getEnvFor(['AI_TIMEOUT_MS', 'RENDER_TIMEOUT_MS']);
   return {
-    repo: supabaseGuideRepo(), write: writeGuide, generateImage: generateConceptImage,
+    repo: supabaseGuideRepo(), write: writeGuide, generateImage: generateConceptImage, maskedImage: generateMaskedConcept,
     // The profile's provider makes the Concept: recorded as "<provider>:<concept version>" with its model.
     imageProvider: aiModels().provider,
     imageModel: (withPhoto) => jobModel(withPhoto ? 'conceptEdit' : 'conceptText').model,

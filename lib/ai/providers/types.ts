@@ -17,6 +17,11 @@ export interface AiProvider {
   styleLooks(closet: Garment[], profile: StyleProfile, occasion?: string): Promise<unknown>;
   /** Edit the user's photo into the Concept (keeps their fabric, colour and print). */
   conceptImage(v: VisionResult, recipe: KbEntry, photo: Uint8Array): Promise<Uint8Array>;
+  /**
+   * Masked editing (owner, 2026-12-01): edit the garment square only where the mask is transparent, for a recipe that
+   * changes one part (`area`). Optional: a provider without it gets the whole-garment Concept.
+   */
+  conceptImageMasked?(v: VisionResult, recipe: KbEntry, squarePng: Uint8Array, maskPng: Uint8Array, area: string): Promise<Uint8Array>;
   /** Draw the Concept from the scan's description when no photo is left. */
   conceptImageFromText(v: VisionResult, recipe: KbEntry): Promise<Uint8Array>;
 }

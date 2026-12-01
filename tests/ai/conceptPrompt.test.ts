@@ -115,3 +115,35 @@ describe('conceptPrompt: a remake uses only the garment\'s own fabric', () => {
     expect(denim).not.toMatch(/stretch/i);
   });
 });
+
+// Owner's screenshots (2026-12-01): jeans came back from the Concept as a denim jacket. A small redesign tells the
+// image model the piece stays the same kind of garment; a recipe that makes something else (a tote) says so itself.
+describe('conceptPrompt: the garment stays what it is', () => {
+  const jeans: VisionResult = { ...nyTee, garment_type: 'jeans', parts: {}, pattern: 'solid', colors: [{ name: 'light blue', hex: '8FA9C4' }],
+    fabric_guess: { value: 'denim', confidence: 0.9, alternatives: [] }, tags: ['jeans', 'denim'] };
+  const knee: KbEntry = { id: 'r-knee', kind: 'redesign', title: 'Inside knee patch for jeans', status: 'reviewed', tags: ['jeans'],
+    garmentTypes: ['jeans', 'pants'], body: 'Patch a hole.', result: 'The same jeans, unchanged in shape, with a patch behind the knee.' };
+
+  it('a small redesign stays jeans, never a jacket or any other garment', () => {
+    const p = conceptPrompt(jeans, knee, { withPhoto: true });
+    expect(p).toMatch(/still a pair of jeans|still jeans/i);
+    expect(p).toMatch(/do not turn it into (a different|another) (kind of )?garment/i);
+  });
+
+  it('a recipe that makes something else (a tote) is not told to stay a T-shirt', () => {
+    const p = conceptPrompt(nyTee, { ...tote, garmentTypes: ['t-shirt'] }, { withPhoto: true });
+    expect(p).not.toMatch(/do not turn it into/i);
+  });
+});
+
+// Masked editing (owner, 2026-12-01): the brief says only the masked part changes.
+describe('conceptPrompt: masked', () => {
+  const crop: KbEntry = { id: 'r-short', kind: 'redesign', title: 'Short sleeves', status: 'reviewed', tags: ['t-shirt'],
+    garmentTypes: ['t-shirt'], editArea: 'sleeves', body: 'b', result: 'The same tee with the sleeves cut short and hemmed.' };
+  it('names the part to change and keeps everything else exactly as it is', () => {
+    const p = conceptPrompt(nyTee, crop, { withPhoto: true, masked: 'sleeves' });
+    expect(p).toMatch(/only the masked area/i);
+    expect(p).toMatch(/sleeves/);
+    expect(p).toMatch(/everything outside the masked area stays exactly as it is/i);
+  });
+});

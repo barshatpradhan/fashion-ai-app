@@ -112,6 +112,23 @@ export function createOpenAiProvider(deps: { client: () => OpenAiLike; models: (
       }
     },
     conceptImageFromText: fromText,
+    // Masked editing (owner, 2026-12-01): only where the mask is transparent; the caller puts the rest back exactly.
+    async conceptImageMasked(v, recipe, squarePng, maskPng, area) {
+      const m = deps.models();
+      try {
+        const res = await deps.client().images.edit({
+          model: m.openaiImageEdit,
+          image: await toFile(squarePng, 'garment.png', { type: 'image/png' }),
+          mask: await toFile(maskPng, 'mask.png', { type: 'image/png' }),
+          prompt: conceptPrompt(v, recipe, { withPhoto: true, masked: area }),
+          size: SIZE,
+          quality: m.imageQuality,
+        } as Parameters<OpenAI['images']['edit']>[0]);
+        return b64Bytes((res as { data?: { b64_json?: string }[] }).data?.[0]?.b64_json);
+      } catch (err) {
+        throw mapSdkError(err);
+      }
+    },
   };
 }
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import sharp from 'sharp';
 import {
-  segmentGarment, garmentPrompt, closetPrompt, keepMainParts, SAM3_URL, MIN_SEGMENT_SCORE,
+  segmentGarment, segmentPartMask, garmentPrompt, closetPrompt, keepMainParts, SAM3_URL, MIN_SEGMENT_SCORE,
 } from '@/lib/ai/garmentSegment';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 
@@ -89,5 +89,36 @@ describe('prompts', () => {
     // An accessory is cut out by what it is.
     expect(closetPrompt(['boots', 'leather'], 'My favourites')).toBe('boots');
     expect(closetPrompt(['earrings'], '')).toBe('earrings');
+  });
+});
+
+// Masked Concept editing (owner, 2026-12-01): SAM 3 finds the part a recipe changes, as a mask aligned to the image.
+describe('segmentPartMask', () => {
+  /** A w×h RGB mask image: white inside the rectangles (SAM 3 with apply_mask off). */
+  const maskImg = (w: number, h: number, rects: [number, number, number, number][]) => {
+    const raw = Buffer.alloc(w * h * 3);
+    for (const [x0, y0, x1, y1] of rects) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) raw.set([255, 255, 255], (y * w + x) * 3);
+    return sharp(raw, { raw: { width: w, height: h, channels: 3 } }).png().toBuffer();
+  };
+  const reply = (masks: Buffer[], scores: number[]) => new Response(JSON.stringify({
+    masks: masks.map((b) => ({ url: `data:image/png;base64,${b.toString('base64')}` })), scores,
+  }), { status: 200 });
+
+  it('joins every confident mask (both sleeves) into one 0/1 mask the size asked for, and asks without applying it', async () => {
+    const left = await maskImg(40, 40, [[0, 10, 10, 30]]), right = await maskImg(40, 40, [[30, 10, 40, 30]]), weak = await maskImg(40, 40, [[15, 0, 25, 5]]);
+    const fetch = vi.fn(async () => reply([left, right, weak], [0.95, 0.9, 0.2]));
+    const m = await segmentPartMask(new Uint8Array([1]), 'sleeves of the jacket', 40, { key: 'k', fetch });
+    expect(m![20 * 40 + 5]).toBe(1);
+    expect(m![20 * 40 + 35]).toBe(1);
+    expect(m![2 * 40 + 20]).toBe(0); // the low-score mask is left out
+    expect(JSON.parse((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toMatchObject({
+      prompt: 'sleeves of the jacket', apply_mask: false, return_multiple_masks: true,
+    });
+  });
+
+  it('is null when nothing confident is found or the call fails', async () => {
+    const one = await maskImg(40, 40, [[0, 0, 5, 5]]);
+    expect(await segmentPartMask(new Uint8Array([1]), 'collar of the shirt', 40, { key: 'k', fetch: async () => reply([one], [0.1]) })).toBeNull();
+    expect(await segmentPartMask(new Uint8Array([1]), 'collar of the shirt', 40, { key: 'k', fetch: async () => { throw new Error('x'); } })).toBeNull();
   });
 });

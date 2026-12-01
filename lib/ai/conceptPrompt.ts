@@ -1,6 +1,7 @@
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { KbEntry } from '@/lib/domain/types';
 import { KNIT_FABRICS } from '@/lib/domain/vocabulary';
+import { transforms } from '@/lib/domain/matching';
 
 /**
  * The Concept-image brief, built only from data already stored (the scan's reading and the recipe's
@@ -29,7 +30,8 @@ const isKnit = (fabric: string) => KNIT_FABRICS.includes(fabric.trim().toLowerCa
 const colourList = (v: VisionResult) =>
   v.colors.map((c) => (c.hex ? `${c.name} (#${c.hex.replace(/^#/, '').toUpperCase()})` : c.name)).join(', ');
 
-export function conceptPrompt(v: VisionResult, recipe: KbEntry, opts: { withPhoto: boolean }): string {
+/** `masked`: only that part of the garment may change (masked editing, lib/ai/maskedConcept.ts). */
+export function conceptPrompt(v: VisionResult, recipe: KbEntry, opts: { withPhoto: boolean; masked?: string }): string {
   const finished = recipe.result?.trim() || `${recipe.title}. ${recipe.body}`.trim();
   const fabric = v.fabric_guess.value || 'fabric';
   const colours = colourList(v);
@@ -37,7 +39,9 @@ export function conceptPrompt(v: VisionResult, recipe: KbEntry, opts: { withPhot
 
   const type = v.garment_type || 'garment';
   const lines = [
-    opts.withPhoto
+    opts.masked
+      ? `Change only the masked area of this garment (its ${opts.masked}) to show this small redesign: ${finished} Everything outside the masked area stays exactly as it is.`
+      : opts.withPhoto
       ? `Edit the garment in the photo to show it after this redesign: ${finished}`
       : `A ${fabric} ${type} after this redesign: ${finished}`,
     `Keep it recognisably the same piece: the same ${fabric}${colours ? `, the same colours (${colours})` : ''} and the same fabric texture.`,
@@ -49,6 +53,12 @@ export function conceptPrompt(v: VisionResult, recipe: KbEntry, opts: { withPhot
       ? `Keep how the ${fabric} hangs and drapes: a soft, stretchy knit, so no stiff structure, sharp tailoring, collars or button plackets it does not already have.`
       : `Keep how the ${fabric} hangs and drapes: its own weight and body, no stiffer and no softer than it is.`,
   ];
+  // A small redesign keeps the garment what it is (owner, 2026-12-01: jeans came back as a jacket). A recipe that
+  // makes something else (a tote from a tee) says what it becomes in its own result line.
+  if (!transforms(recipe)) {
+    lines.push(`It is still ${/s$/i.test(type.trim()) ? 'a pair of ' : 'a '}${type}: a small redesign of this same garment. ` +
+      'Do not turn it into a different kind of garment.');
+  }
   if (details.length) {
     lines.push(
       `Keep the print exactly as ${opts.withPhoto ? 'it is in the photo' : 'described'}: ${details.join('; ')}. Same lettering, colours, size and position. ` +

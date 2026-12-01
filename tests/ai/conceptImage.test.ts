@@ -105,3 +105,20 @@ describe('generateConceptImage with the scan photo (Gemini)', () => {
     expect(parts[1].text).toMatch(/the garment in the photo/i);
   });
 });
+
+// Masked Concept editing (owner, 2026-12-01): the OpenAI provider edits only where the mask is transparent.
+describe('conceptImageMasked (OpenAI)', () => {
+  it('sends the square, the mask and the masked brief in one edit call', async () => {
+    const { openaiProvider } = await import('@/lib/ai/providers/openai');
+    h.edit.mockReset();
+    h.edit.mockResolvedValue({ data: [{ b64_json: b64 }] });
+    const masked = { ...recipe, editArea: 'sleeves', result: 'The same tee with short sleeves.' };
+    const out = await openaiProvider.conceptImageMasked!(plain, masked, new Uint8Array([7, 7]), new Uint8Array([8]), 'sleeves');
+    expect(Array.from(out)).toEqual([1, 2, 3]);
+    const params = h.edit.mock.calls[0][0];
+    expect(params.image).toMatchObject({ name: 'garment.png', type: 'image/png', size: 2 });
+    expect(params.mask).toMatchObject({ name: 'mask.png', type: 'image/png', size: 1 });
+    expect(params.prompt).toMatch(/only the masked area/i);
+    expect(params).toMatchObject({ model: OPENAI_EDIT_MODEL, size: '1024x1024' });
+  });
+});

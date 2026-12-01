@@ -144,3 +144,47 @@ export function falSegmenter(): ((jpeg: Uint8Array, prompt: string) => Promise<U
   const key = (process.env.FAL_KEY ?? '').trim();
   return key ? (jpeg, prompt) => segmentGarment(jpeg, prompt, { key }) : undefined;
 }
+
+/** Below this a part mask is SAM 3 guessing. */
+const MIN_PART_SCORE = 0.4;
+
+/**
+ * A named part of the garment ("sleeves of the jacket") as a size x size 0/1 mask aligned to the image, joining every
+ * confident mask SAM 3 returns (both sleeves, both cuffs). Null when nothing confident is found or the call fails.
+ * For masked Concept editing (lib/ai/maskedConcept.ts).
+ */
+export async function segmentPartMask(
+  png: Uint8Array, prompt: string, size: number, deps: { key: string; fetch?: Fetch; timeoutMs?: number },
+): Promise<Uint8Array | null> {
+  const doFetch = deps.fetch ?? fetch;
+  try {
+    const res = await doFetch(SAM3_URL, {
+      method: 'POST',
+      headers: { Authorization: `Key ${deps.key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        image_url: `data:image/png;base64,${Buffer.from(png).toString('base64')}`, prompt,
+        apply_mask: false, output_format: 'png', sync_mode: true, include_scores: true, return_multiple_masks: true, max_masks: 4,
+      }),
+      signal: AbortSignal.timeout(deps.timeoutMs ?? SEGMENT_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      console.warn(`part mask: fal answered ${res.status}`);
+      return null;
+    }
+    const j = (await res.json()) as { masks?: { url?: string }[]; scores?: number[] };
+    const out = new Uint8Array(size * size);
+    let any = false;
+    for (const [i, m] of (j.masks ?? []).entries()) {
+      if (!m.url?.startsWith('data:') || (j.scores?.[i] ?? 0) < MIN_PART_SCORE) continue;
+      // One channel: sharp keeps three for a colour PNG, and reading it as one would stretch the mask.
+      const raw = await sharp(Buffer.from(m.url.slice(m.url.indexOf(',') + 1), 'base64'))
+        .resize(size, size, { fit: 'fill' }).removeAlpha().extractChannel(0).raw().toBuffer();
+      for (let p = 0; p < out.length; p++) if (raw[p] > 127) { out[p] = 1; any = true; }
+    }
+    if (!any) console.warn(`part mask: no confident "${prompt}"`);
+    return any ? out : null;
+  } catch (err) {
+    console.warn('part mask: failed', err);
+    return null;
+  }
+}

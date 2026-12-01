@@ -38,6 +38,17 @@ export const KNIT_FABRICS: readonly string[] = [
   'jersey', 'knit', 'rib knit', 'cable knit', 'french terry', 'terry', 'fleece', 'scuba', 'velour', 'sherpa',
 ] satisfies readonly (typeof FABRICS)[number][];
 
+/**
+ * The part of a garment a recipe changes (owner, 2026-12-01: masked Concept editing redraws only that part). 'whole' is a
+ * recipe that remakes the garment; 'hem', 'lower' and 'upper' are bands of the garment's outline; the rest are found by
+ * name in the photo.
+ */
+export const EDIT_AREAS = [
+  'whole', 'sleeves', 'cuffs', 'collar', 'neckline', 'hood', 'pockets', 'buttons', 'waistband', 'knees', 'elbows', 'hem',
+  'lower', 'upper',
+] as const;
+export type EditArea = (typeof EDIT_AREAS)[number];
+
 /** Every fibre and fabric word: what a single stored "fabric" value could hold before the split. */
 export const MATERIALS: readonly string[] = [...FIBRES, ...FABRICS];
 
