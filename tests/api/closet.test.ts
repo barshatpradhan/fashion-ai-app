@@ -201,6 +201,48 @@ describe('save_scan', () => {
   });
 });
 
+// Owner, 2026-12-01: a closet photo of the piece being worn kept the person. The server cuts the garment out by its
+// garment-type tag (else its name) and that becomes the piece's cut-out; any failure keeps the uploaded one.
+describe('quick_add: the garment cut out by name', () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  const PHOTO = new Uint8Array([9, 9, 9]);
+  const withSegment = (segment: (jpeg: Uint8Array, prompt: string) => Promise<Uint8Array | null>) => {
+    const w = world();
+    const upload = vi.fn(async () => {});
+    const download = vi.fn(async () => PHOTO);
+    w.deps.repo = { ...w.deps.repo, upload, download };
+    w.deps.segment = vi.fn(segment);
+    return { w, upload, download };
+  };
+
+  it('segments by the garment-type tag and stores the result as the cut-out', async () => {
+    const { w, upload } = withSegment(async () => PNG);
+    const r = await post(w, { action: 'quick_add', imagePath: `${U}/a.jpg`, cutoutPath: `${U}/a-cutout.png`, tags: ['skirt', 'wool'], name: 'Party piece' });
+    expect(r.status).toBe(200);
+    expect(w.deps.segment).toHaveBeenCalledWith(PHOTO, 'skirt');
+    const [path] = upload.mock.calls[0] as unknown as [string];
+    expect(path).toMatch(new RegExp(`^${U}/.+-garment\.png$`));
+    expect([...w.garments.values()][0].cutoutPath).toBe(path);
+  });
+
+  it('keeps the uploaded cut-out when segmenting finds nothing or throws', async () => {
+    for (const seg of [async () => null, async () => { throw new Error('fal down'); }]) {
+      const { w, upload } = withSegment(seg);
+      await post(w, { action: 'quick_add', imagePath: `${U}/a.jpg`, cutoutPath: `${U}/a-cutout.png`, tags: [], name: 'Black skirt' });
+      expect(upload).not.toHaveBeenCalled();
+      expect([...w.garments.values()][0].cutoutPath).toBe(`${U}/a-cutout.png`);
+    }
+  });
+
+  it('never pays for a cut-out when the upload is refused (no Uploads left)', async () => {
+    const { w } = withSegment(async () => PNG);
+    w.profile.upload = { freeUsed: 99, credits: 0, refillAt: new Date('2026-12-01T00:00:00Z') };
+    const r = await post(w, { action: 'quick_add', imagePath: `${U}/a.jpg`, cutoutPath: `${U}/a-cutout.png`, tags: ['skirt'], name: 'x' });
+    expect(r.status).toBe(402);
+    expect(w.deps.segment).not.toHaveBeenCalled();
+  });
+});
+
 describe('quick_add and accessory', () => {
   it('quick_add makes a clothing garment with no scan, filtered tags, and spends 1 Upload', async () => {
     const w = world();

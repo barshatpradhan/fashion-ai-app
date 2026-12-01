@@ -35,6 +35,8 @@ export type AnalyzeResponse = {
   fabric?: string;
   /** Fabric and fibre as the server worked them out. Responses from before 2026-11-30 omit it. */
   material?: Material;
+  /** The scan's cut-out: the server's garment cut-out (SAM 3) when it made one. Older responses omit it. */
+  cutoutPath?: string;
 };
 
 /** The uploaded images behind this result: re-POSTing them to /api/analyze is a free hash-cache hit. */

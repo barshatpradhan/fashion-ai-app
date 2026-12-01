@@ -9,6 +9,9 @@ async function currentUserId(): Promise<string | null> {
   return data?.user?.id ?? null;
 }
 
+/** Adding a photo cuts the garment out on the server (SAM 3, up to 20 s). */
+export const maxDuration = 30;
+
 export async function GET() {
   try {
     const userId = await currentUserId();

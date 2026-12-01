@@ -1,4 +1,5 @@
 import 'server-only';
+import { randomUUID } from 'node:crypto';
 import { adminClient } from '@/lib/db/admin';
 import { VISION_EMBED, embeddedVision } from '@/lib/db/aiOutputs';
 import { PHOTO_BUCKET, byBucket } from '@/lib/db/buckets';
@@ -13,6 +14,7 @@ import { type CorrectionRow } from '@/lib/domain/corrections';
 import { confirmedForScan, storedFibre } from '@/lib/domain/material';
 import { GENERIC_TAGS, NAMED_STYLES } from '@/lib/domain/vocabulary';
 import type { VisionResult } from '@/lib/ai/visionSchema';
+import { closetPrompt, falSegmenter } from '@/lib/ai/garmentSegment';
 
 export const CLOSET_ERRORS = {
   notFound: 'not_found',
@@ -87,6 +89,9 @@ export interface ClosetRepo {
   /** Compare-and-set on status. Returns whether the row changed. */
   setStatus(garmentId: string, from: GarmentStatus, to: GarmentStatus): Promise<boolean>;
   deleteGarment(garmentId: string): Promise<void>;
+  /** The user's own stored photo, and storing a server-made cut-out next to it (for the garment cut-out). */
+  download?(path: string): Promise<Uint8Array>;
+  upload?(path: string, bytes: Uint8Array, contentType: string): Promise<void>;
   /** Point a photo-only garment at its new cut-out. */
   setCutout(garmentId: string, cutoutPath: string): Promise<void>;
   insertActivity(userId: string, kind: 'upload' | 'reconstruct', garmentId: string | null): Promise<void>;
@@ -103,7 +108,11 @@ export type RecipeGate = (
   | { ok: false; status: 400 | 402 | 404 | 503; error: string }
 >;
 
-export type ClosetDeps = { repo: ClosetRepo; credits: CreditRepo; now: () => Date; recipeGate: RecipeGate };
+export type ClosetDeps = {
+  repo: ClosetRepo; credits: CreditRepo; now: () => Date; recipeGate: RecipeGate;
+  /** The named garment cut out of a photo (SAM 3, lib/ai/garmentSegment.ts), or null; optional (owner, 2026-12-01). */
+  segment?: (jpeg: Uint8Array, prompt: string) => Promise<Uint8Array | null>;
+};
 
 type Status = 200 | 400 | 402 | 404 | 409 | 503;
 export type ClosetResult = { status: Status; body: Record<string, unknown> };
@@ -218,12 +227,32 @@ async function saveScan(userId: string, b: Body, deps: ClosetDeps): Promise<Clos
   }));
 }
 
+/** The garment cut out of the stored photo by name and stored, or null (any failure: the uploaded cut-out stays). */
+async function garmentCutout(userId: string, deps: ClosetDeps, imagePath: string, prompt: string): Promise<string | null> {
+  const { repo, segment } = deps;
+  if (!segment || !repo.download || !repo.upload) return null;
+  try {
+    const png = await segment(await repo.download(imagePath), prompt);
+    if (!png) return null;
+    const path = `${userId}/${randomUUID()}-garment.png`;
+    await repo.upload(path, png, 'image/png');
+    return path;
+  } catch (err) {
+    console.warn('closet: garment cut-out failed; keeping the uploaded one', err);
+    return null;
+  }
+}
+
 async function addPhoto(userId: string, b: Body, deps: ClosetDeps, category: 'clothing' | 'accessory') {
   if (!ownedPath(userId, b.imagePath) || !ownedPath(userId, b.cutoutPath)) return bad();
   const { imagePath, cutoutPath } = b as { imagePath: string; cutoutPath: string };
-  return withUpload(userId, deps, () => insertUploaded(userId, deps.repo, {
-    userId, scanId: null, category, name: cleanName(b.name, category === 'accessory' ? 'Accessory' : 'New piece'),
-    imagePath, cutoutPath, imageKind: 'photo', tags: filterTags(b.tags), sourceGarmentId: null, recipeId: null,
+  const name = cleanName(b.name, category === 'accessory' ? 'Accessory' : 'New piece');
+  const tags = filterTags(b.tags);
+  // Inside the paid upload, so a refused upload never pays for a cut-out.
+  return withUpload(userId, deps, async () => insertUploaded(userId, deps.repo, {
+    userId, scanId: null, category, name, imagePath,
+    cutoutPath: await garmentCutout(userId, deps, imagePath, closetPrompt(tags, typeof b.name === 'string' ? b.name : null)) ?? cutoutPath,
+    imageKind: 'photo', tags, sourceGarmentId: null, recipeId: null,
   }));
 }
 
@@ -492,6 +521,15 @@ export function supabaseClosetRepo(): ClosetRepo {
       const { error } = await db.from('scans').update({ image_path: null, cutout_path: null }).eq('id', scanId);
       if (error) throw error;
     },
+    async download(path) {
+      const { data, error } = await db.storage.from(PHOTO_BUCKET).download(path);
+      if (error || !data) throw error ?? new Error('photo not found');
+      return new Uint8Array(await data.arrayBuffer());
+    },
+    async upload(path, bytes, contentType) {
+      const { error } = await db.storage.from(PHOTO_BUCKET).upload(path, bytes, { contentType, upsert: false });
+      if (error) throw error;
+    },
     async removeObjects(paths) {
       // Only the user's own photos. A Concept image (ai-images) belongs to its guide and stays.
       const photos = byBucket(paths).get(PHOTO_BUCKET) ?? [];
@@ -527,5 +565,5 @@ export function guideRecipeGate(): RecipeGate {
 }
 
 export function defaultClosetDeps(): ClosetDeps {
-  return { repo: supabaseClosetRepo(), credits: adminCreditRepo(), now: () => new Date(), recipeGate: guideRecipeGate() };
+  return { repo: supabaseClosetRepo(), credits: adminCreditRepo(), now: () => new Date(), recipeGate: guideRecipeGate(), segment: falSegmenter() };
 }

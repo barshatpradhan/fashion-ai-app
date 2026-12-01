@@ -1,5 +1,5 @@
 import 'server-only';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { adminClient } from '@/lib/db/admin';
 import { getEnvFor } from '@/lib/env';
 import { analyzeImage } from '@/lib/ai/vision';
@@ -7,6 +7,7 @@ import { aiModels, jobModel, type Provider } from '@/lib/ai/models';
 import { withGuard } from '@/lib/ai/guard';
 import { AiRateLimitError, AiBadOutputError, AiTimeoutError } from '@/lib/ai/errors';
 import { matchEntries } from '@/lib/domain/matching';
+import { garmentPrompt, falSegmenter } from '@/lib/ai/garmentSegment';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import { hasFabricCorrection, type CorrectionRow } from '@/lib/domain/corrections';
 import { confirmedForScan, effectiveMaterial, storedFibre, type Material, type MaterialScan } from '@/lib/domain/material';
@@ -57,6 +58,8 @@ export interface ScanRepo {
   findByHash(userId: string, imageHash: string): Promise<ScanRow | null>;
   countSince(userId: string, since: Date): Promise<number>;
   download(path: string): Promise<Uint8Array>;
+  /** Store a server-made image in the user's folder (the garment cut-out). */
+  upload?(path: string, bytes: Uint8Array, contentType: string): Promise<void>;
   insertScan(scan: NewScan): Promise<string>;
   /** Re-attach freshly uploaded images to a cached scan whose images were deleted. */
   attachImages(scanId: string, imagePath: string, cutoutPath: string): Promise<void>;
@@ -74,13 +77,22 @@ export type AnalyzeDeps = {
   now: () => Date;
   timeoutMs: number;
   guard: <T>(key: string, fn: () => Promise<T>, opts: { timeoutMs: number; demo: boolean }) => Promise<T>;
+  /**
+   * The named garment cut out of the photo (SAM 3, lib/ai/garmentSegment.ts), or null. Optional: without it, or when
+   * it finds nothing, the cut-out the client uploaded stays (owner, 2026-12-01: worn photos kept the person).
+   */
+  segment?: (jpeg: Uint8Array, prompt: string) => Promise<Uint8Array | null>;
 };
 
 export type AnalyzeResult =
   | {
       status: 200;
       /** `fabric` is the effective fabric: the latest user correction, else the vision guess. */
-      body: { scanId: string; vision: VisionResult; match: PublicMatch; needsFabricConfirm: boolean; fabric: string; material: Material };
+      body: {
+        scanId: string; vision: VisionResult; match: PublicMatch; needsFabricConfirm: boolean; fabric: string; material: Material;
+        /** The scan's cut-out: the server's garment cut-out when it made one, else the uploaded one. */
+        cutoutPath?: string;
+      };
     }
   | { status: 400 | 422 | 429 | 503; body: { error: string } };
 
@@ -137,7 +149,10 @@ export async function runAnalyze(userId: string, input: unknown, deps: AnalyzeDe
   const { repo } = deps;
 
   /** Full match (for persistence) plus the redacted response body. */
-  const build = (vision: VisionResult, entries: KbEntry[], corrections: CorrectionRow[] = [], stored: Partial<MaterialScan> = {}) => {
+  const build = (
+    vision: VisionResult, entries: KbEntry[], corrections: CorrectionRow[] = [], stored: Partial<MaterialScan> = {},
+    cutout?: string,
+  ) => {
     const scanMaterial: MaterialScan = {
       fabricFinal: stored.fabricFinal ?? null, fibreFinal: stored.fibreFinal ?? null,
       fibreSource: stored.fibreSource ?? null, labelComposition: stored.labelComposition ?? null,
@@ -154,6 +169,7 @@ export async function runAnalyze(userId: string, input: unknown, deps: AnalyzeDe
         match: redactMatch(match, await hasFullRecipeAccess(repo, userId)),
         fabric: confirmed.fabric ?? vision.fabric_guess.value,
         material: effectiveMaterial(vision, scanMaterial, confirmed),
+        ...(cutout ? { cutoutPath: cutout } : {}),
       },
     });
     return { match, respond };
@@ -214,9 +230,27 @@ export async function runAnalyze(userId: string, input: unknown, deps: AnalyzeDe
     return fail(422, rejected);
   }
 
+  // Cut the garment the scan read out of the photo by name, so a worn photo keeps the garment and not the person.
+  // Any failure keeps the cut-out the client uploaded.
+  let finalCutout = cutoutPath;
+  if (deps.segment && repo.upload) {
+    try {
+      const png = await deps.segment(jpeg, garmentPrompt(vision));
+      if (png) {
+        const path = `${userId}/${randomUUID()}-garment.png`;
+        await repo.upload(path, png, 'image/png');
+        finalCutout = path;
+      }
+    } catch (err) {
+      console.warn('garment cut-out failed; keeping the uploaded one', err);
+    }
+  }
+
   const entries = await repo.loadReviewedEntries();
-  const fresh = newScan();
-  const built = build(vision, entries, [], { fabricFinal: fresh.fabricFinal, fibreFinal: fresh.fibreFinal, fibreSource: fresh.fibreSource });
+  const fresh = { ...newScan(), cutoutPath: finalCutout };
+  const built = build(
+    vision, entries, [], { fabricFinal: fresh.fabricFinal, fibreFinal: fresh.fibreFinal, fibreSource: fresh.fibreSource }, finalCutout,
+  );
   const scanId = await repo.insertScan(fresh);
   const rows = toMatchRows(built.match);
   try {
@@ -302,6 +336,10 @@ export function supabaseScanRepo(): ScanRepo {
       if (error || !data) throw new ImageNotFoundError(error);
       return new Uint8Array(await data.arrayBuffer());
     },
+    async upload(path, bytes, contentType) {
+      const { error } = await db.storage.from(BUCKET).upload(path, bytes, { contentType, upsert: false });
+      if (error) throw error;
+    },
     async insertScan(s) {
       // One transaction: the scan row plus its AI reading in ai_outputs (see 0011_ai_outputs.sql).
       const { data, error } = await db.rpc('save_scan', {
@@ -338,5 +376,6 @@ export function defaultAnalyzeDeps(): AnalyzeDeps {
   return {
     repo: supabaseScanRepo(), analyze: analyzeImage, now: () => new Date(),
     timeoutMs: getEnvFor(['AI_TIMEOUT_MS']).AI_TIMEOUT_MS, guard: withGuard,
+    segment: falSegmenter(),
   };
 }

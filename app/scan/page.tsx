@@ -19,6 +19,14 @@ import sc from '@/components/scan.module.css';
 
 const BUCKET = 'garments';
 
+/** The server's garment cut-out (SAM 3) when the analyze response carries a new one, as a signed URL; else null. */
+async function serverCutout(result: AnalyzeResponse, source: ScanSource): Promise<{ heroSrc: string; source: ScanSource } | null> {
+  if (!result.cutoutPath || result.cutoutPath === source.cutoutPath) return null;
+  const signed = await browserClient().storage.from(BUCKET).createSignedUrl(result.cutoutPath, 60 * 60);
+  if (signed.error || !signed.data) return null;
+  return { heroSrc: signed.data.signedUrl, source: { ...source, cutoutPath: result.cutoutPath } };
+}
+
 type Phase =
   | { kind: 'idle' }
   | { kind: 'working'; step: string }
@@ -185,7 +193,11 @@ export default function ScanPage() {
         savePendingScan(source);
         setPhase({ kind: 'locked', heroSrc, isCutout: up.isCutout });
       } else {
-        setPhase({ kind: 'done', result, heroSrc, isCutout: up.isCutout, source });
+        // The server cut the garment out by name (a worn photo loses the person): show that instead.
+        const own = await serverCutout(result, source);
+        setPhase(own
+          ? { kind: 'done', result, heroSrc: own.heroSrc, isCutout: true, source: own.source }
+          : { kind: 'done', result, heroSrc, isCutout: up.isCutout, source });
       }
       showPreview(null);
       window.scrollTo({ top: 0 });

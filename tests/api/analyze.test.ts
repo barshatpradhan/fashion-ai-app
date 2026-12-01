@@ -345,3 +345,43 @@ describe('runAnalyze', () => {
     });
   });
 });
+
+// Owner, 2026-12-01: background removal kept the person and their face in worn photos. After reading the photo, the
+// server cuts the named garment out (SAM 3) and that becomes the scan's cut-out; on failure the old one stays.
+describe('runAnalyze: the garment cut out by name', () => {
+  beforeEach(() => vi.clearAllMocks());
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+
+  it('segments the garment the scan read, stores it as the cut-out, and returns its path', async () => {
+    const s = setup({ analyze: async () => vision({ garment_type: 'jumpsuit', colors: [{ name: 'burgundy', hex: '5A0F1E' }] }) });
+    const segment = vi.fn(async () => PNG);
+    const upload = vi.fn(async () => {});
+    const r = await runAnalyze(U, body, { ...s.deps, segment, repo: { ...s.repo, upload } });
+    expect(segment).toHaveBeenCalledWith(BYTES, 'burgundy jumpsuit');
+    const [path, bytes, type] = upload.mock.calls[0] as unknown as [string, Uint8Array, string];
+    expect(path).toMatch(new RegExp(`^${U}/.+-garment\.png$`));
+    expect(bytes).toBe(PNG);
+    expect(type).toBe('image/png');
+    expect((s.repo.insertScan as ReturnType<typeof vi.fn>).mock.calls[0][0]).toMatchObject({ cutoutPath: path });
+    expect(r.status).toBe(200);
+    expect((r.body as { cutoutPath?: string }).cutoutPath).toBe(path);
+  });
+
+  it('keeps the uploaded cut-out when segmenting finds nothing or throws', async () => {
+    for (const segment of [vi.fn(async () => null), vi.fn(async () => { throw new Error('fal down'); })]) {
+      const s = setup();
+      const upload = vi.fn(async () => {});
+      const r = await runAnalyze(U, body, { ...s.deps, segment, repo: { ...s.repo, upload } });
+      expect(upload).not.toHaveBeenCalled();
+      expect((s.repo.insertScan as ReturnType<typeof vi.fn>).mock.calls[0][0]).toMatchObject({ cutoutPath: body.cutoutPath });
+      expect((r.body as { cutoutPath?: string }).cutoutPath).toBe(body.cutoutPath);
+    }
+  });
+
+  it('does not segment a photo that was rejected (not a garment, unclear)', async () => {
+    const s = setup({ analyze: async () => vision({ is_garment: false }) });
+    const segment = vi.fn(async () => PNG);
+    await runAnalyze(U, body, { ...s.deps, segment, repo: { ...s.repo, upload: vi.fn() } });
+    expect(segment).not.toHaveBeenCalled();
+  });
+});
