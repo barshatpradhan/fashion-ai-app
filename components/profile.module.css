@@ -19,15 +19,6 @@
   min-width: 0;
 }
 
-.recordTitle {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 24px;
-  line-height: 1;
-  text-transform: uppercase;
-}
-
 .list {
   list-style: none;
   padding: 0;
@@ -41,7 +32,7 @@
   justify-content: space-between;
   align-items: baseline;
   gap: var(--space-4);
-  padding: 14px 0;
+  padding: var(--space-3) 0;
   border-bottom: 1px solid var(--ice);
 }
 
@@ -50,16 +41,50 @@
   overflow-wrap: anywhere;
 }
 
+/* Quiet mono date with even-width figures, e.g. Nov 24, 2026. */
 .date {
   flex: none;
   font-family: var(--font-mono);
   font-weight: 500;
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 
+/* Phones: the two columns dissolve so every section stacks in one reading order. */
+.layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.main,
+.side {
+  display: contents;
+}
+
+.slotAccount { order: 1; }
+.slotPlan { order: 2; }
+.slotDemo { order: 3; }
+.slotPassword { order: 4; }
+.slotActivity { order: 5; }
+.slotDanger { order: 6; }
+
+/* Tablet and up: a wide main column (account, password, delete) beside a narrower side column
+   (plan, presenter switch, activity). */
 @media (min-width: 768px) {
-  .recordTitle { font-size: 28px; }
+  .layout {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: var(--space-6);
+  }
+  .main,
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+  .main { flex: 1 1 auto; }
+  .side { flex: 0 0 360px; }
 }

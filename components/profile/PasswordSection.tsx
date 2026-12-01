@@ -45,7 +45,7 @@ export function PasswordSection() {
         <PasswordField id="pw-confirm" label="Confirm new password" value={confirm} onChange={setConfirm} autoComplete="new-password" error={errors.confirm} disabled={saving} />
         <div className={a.actions}>
           <Button type="submit" ghost loading={saving}>{saving ? 'Saving…' : 'Change password'}</Button>
-          {done ? <span className={a.meta} role="status">Password changed.</span> : null}
+          {done ? <span className={a.meta} role="status">Password changed</span> : null}
         </div>
       </form>
     </section>

@@ -66,7 +66,7 @@ export function AccountSection({ displayName, memberSince, onSaved, onLogOut, lo
           autoComplete="nickname" maxLength={60} error={nameState.error} disabled={nameState.saving} />
         <div className={a.actions}>
           <Button type="submit" ghost loading={nameState.saving}>{nameState.saving ? 'Saving…' : 'Save name'}</Button>
-          {nameState.saved ? <span className={a.meta} role="status">Saved.</span> : null}
+          {nameState.saved ? <span className={a.meta} role="status">Saved</span> : null}
         </div>
       </form>
 

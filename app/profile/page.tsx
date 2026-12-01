@@ -75,11 +75,30 @@ export default function ProfilePage() {
 
   const p = load.kind === 'ready' ? load.profile : null;
 
+  // Guests have no password or delete sections, so their activity sits under the account card instead of
+  // leaving the main column short; signed-in accounts keep it in the side column.
+  const activity = p ? (
+    <section className={`${p2.record} ${p2.slotActivity}`} aria-labelledby="activity-title">
+      <h2 id="activity-title" className={ui.sectionTitle}>Activity</h2>
+      {p.activity.length ? (
+        <ul className={p2.list}>
+          {p.activity.map((a) => (
+            <li key={a.id} className={p2.row}>
+              <span className={p2.kind}>{activityLabel(a)}</span>
+              <span className={p2.date}>{activityDate(a.createdAt)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={ui.empty}>Nothing yet. Add a piece to your closet or style a look to start your record.</p>
+      )}
+    </section>
+  ) : null;
+
   return (
     <main className={ui.page}>
       <div className={ui.head}>
-        <p className={ui.eyebrow}>Profile</p>
-        <h1 className={ui.title}>Your wardrobe, your record</h1>
+        <h1 className={ui.title}>{p && !p.account.isGuest ? (p.account.displayName ?? 'Profile') : 'Profile'}</h1>
       </div>
 
       {notice ? <p className={ui.status} role="status">{notice}</p> : null}
@@ -89,60 +108,60 @@ export default function ProfilePage() {
       {load.kind === 'error' ? <p className={ui.error} role="alert">We couldn&apos;t open your profile. Please refresh the page.</p> : null}
 
       {p ? (
-        <div className={`${ui.grid2} ${ui.section}`}>
-          {p.account.isGuest ? (
-            <GuestCard />
-          ) : (
-            <AccountSection
-              displayName={p.account.displayName}
-              memberSince={p.account.memberSince}
-              onSaved={() => { void refresh(); window.dispatchEvent(new Event(PROFILE_UPDATED_EVENT)); }}
-              onLogOut={() => void leave('You are logged out. You can keep browsing as a guest.')}
-              loggingOut={loggingOut}
-            />
-          )}
-
-          <SubscriptionPanel isPremium={p.isPremium} isGuest={p.account.isGuest} provider={demoNoPaymentProvider} onChange={() => void refresh()}>
-            <div className={p2.badges}>
-              <AllowanceBadge allowance={p.allowance.uploads} unit="upload" />
-              <AllowanceBadge allowance={p.allowance.looks} unit="look" />
+        <div className={`${p2.layout} ${ui.section}`}>
+          <div className={p2.main}>
+            <div className={p2.slotAccount}>
+              {p.account.isGuest ? (
+                <GuestCard />
+              ) : (
+                <AccountSection
+                  displayName={p.account.displayName}
+                  memberSince={p.account.memberSince}
+                  onSaved={() => { void refresh(); window.dispatchEvent(new Event(PROFILE_UPDATED_EVENT)); }}
+                  onLogOut={() => void leave('You are logged out. You can keep browsing as a guest.')}
+                  loggingOut={loggingOut}
+                />
+              )}
             </div>
-          </SubscriptionPanel>
 
-          {p.isDemo ? (
-            <section className={ui.panel} aria-labelledby="demo-title">
-              <h2 id="demo-title" className={ui.sectionTitle}>Presenter switch (demo only)</h2>
-              <p className={`${ui.hint} ${ui.hintWide}`}>Flip this account between Free and Premium to show both experiences.</p>
-              <div className={ui.seg} role="group" aria-label="Demo plan">
-                <button type="button" className={`${ui.choice} ${!p.isPremium ? ui.choicePrimary : ''}`} aria-pressed={!p.isPremium}
-                  disabled={toggling || !p.isPremium} onClick={() => void demoToggle()}>Free</button>
-                <button type="button" className={`${ui.choice} ${p.isPremium ? ui.choicePrimary : ''}`} aria-pressed={p.isPremium}
-                  disabled={toggling || p.isPremium} onClick={() => void demoToggle()}>Premium</button>
+            {p.account.isGuest ? activity : null}
+
+            {!p.account.isGuest ? <div className={p2.slotPassword}><PasswordSection /></div> : null}
+
+            {!p.account.isGuest && !p.isDemo ? (
+              <div className={p2.slotDanger}>
+                <DangerZone onDeleted={() => void leave('Your account and its photos are deleted. You are now browsing as a new guest.')} />
               </div>
-            </section>
-          ) : null}
+            ) : null}
+          </div>
 
-          {!p.account.isGuest ? <PasswordSection /> : null}
+          <div className={p2.side}>
+            <div className={p2.slotPlan}>
+              <SubscriptionPanel isPremium={p.isPremium} isGuest={p.account.isGuest} provider={demoNoPaymentProvider} onChange={() => void refresh()}>
+                <div className={p2.badges}>
+                  <AllowanceBadge allowance={p.allowance.uploads} unit="upload" />
+                  <AllowanceBadge allowance={p.allowance.looks} unit="look" />
+                </div>
+              </SubscriptionPanel>
+            </div>
 
-          <section className={p2.record} aria-labelledby="activity-title">
-            <h2 id="activity-title" className={p2.recordTitle}>Activity record</h2>
-            {p.activity.length ? (
-              <ul className={p2.list}>
-                {p.activity.map((a) => (
-                  <li key={a.id} className={p2.row}>
-                    <span className={p2.kind}>{activityLabel(a)}</span>
-                    <span className={p2.date}>{activityDate(a.createdAt)}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={ui.empty}>Nothing yet. Add a piece to your closet or style a look to start your record.</p>
-            )}
-          </section>
+            {p.isDemo ? (
+              <div className={p2.slotDemo}>
+                <section className={ui.panel} aria-labelledby="demo-title">
+                  <h2 id="demo-title" className={ui.sectionTitle}>Presenter switch (demo only)</h2>
+                  <p className={`${ui.hint} ${ui.hintWide}`}>Flip this account between Free and Premium to show both experiences.</p>
+                  <div className={ui.seg} role="group" aria-label="Demo plan">
+                    <button type="button" className={`${ui.choice} ${!p.isPremium ? ui.choicePrimary : ''}`} aria-pressed={!p.isPremium}
+                      disabled={toggling || !p.isPremium} onClick={() => void demoToggle()}>Free</button>
+                    <button type="button" className={`${ui.choice} ${p.isPremium ? ui.choicePrimary : ''}`} aria-pressed={p.isPremium}
+                      disabled={toggling || p.isPremium} onClick={() => void demoToggle()}>Premium</button>
+                  </div>
+                </section>
+              </div>
+            ) : null}
 
-          {!p.account.isGuest && !p.isDemo ? (
-            <DangerZone onDeleted={() => void leave('Your account and its photos are deleted. You are now browsing as a new guest.')} />
-          ) : null}
+            {!p.account.isGuest ? activity : null}
+          </div>
         </div>
       ) : null}
     </main>
