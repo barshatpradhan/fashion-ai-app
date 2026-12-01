@@ -42,9 +42,13 @@ export function GarmentPicker({ jpeg, previewUrl, size, session, onDone }: Props
   const sam = session ?? (own.current ??= new GarmentSession());
   const [phase, setPhase] = useState<Phase>('loading');
   const [points, setPoints] = useState<Point[]>([]);
-  const [mask, setMask] = useState<Mask | null>(null);
+  // The model's candidates for the taps (smallest first) and the one shown; the middle one is usually the garment.
+  const [candidates, setCandidates] = useState<Mask[]>([]);
+  const [pickIdx, setPickIdx] = useState(0);
   const [tooSmall, setTooSmall] = useState(false);
   const [busy, setBusy] = useState(false);
+  const candidate = candidates[pickIdx] ?? null;
+  const mask = candidate && selectionShare(candidate) >= MIN_SELECTION_SHARE ? candidate : null;
   const canvas = useRef<HTMLCanvasElement>(null);
   // One result only: once a choice is made (or Keep this is cutting), every other button does nothing.
   const settled = useRef(false);
@@ -59,13 +63,12 @@ export function GarmentPicker({ jpeg, previewUrl, size, session, onDone }: Props
   async function update(next: Point[]) {
     setPoints(next);
     setTooSmall(false);
-    if (!next.length) { setMask(null); return; }
+    if (!next.length) { setCandidates([]); return; }
     setBusy(true);
     try {
-      const m = await sam.select(next);
-      if (!m) { setPhase('failed'); setMask(null); return; }
-      if (selectionShare(m) < MIN_SELECTION_SHARE) { setMask(null); setTooSmall(true); return; }
-      setMask(m);
+      const list = await sam.select(next);
+      if (!list || !list.length) { setPhase('failed'); setCandidates([]); return; }
+      show(list, Math.min(1, list.length - 1));
     } finally {
       setBusy(false);
     }
@@ -79,6 +82,12 @@ export function GarmentPicker({ jpeg, previewUrl, size, session, onDone }: Props
     const fy = e.detail === 0 || !r.height ? 0.5 : (e.clientY - r.top) / r.height;
     const p = { x: Math.round(Math.min(1, Math.max(0, fx)) * size.width), y: Math.round(Math.min(1, Math.max(0, fy)) * size.height) };
     void update([...points, p]);
+  }
+
+  function show(list: Mask[], idx: number) {
+    setCandidates(list);
+    setPickIdx(idx);
+    setTooSmall(selectionShare(list[idx]) < MIN_SELECTION_SHARE);
   }
 
   async function keep() {
@@ -139,6 +148,12 @@ export function GarmentPicker({ jpeg, previewUrl, size, session, onDone }: Props
           <>
             <button type="button" className={`${ui.choice} ${ui.choicePrimary}`} disabled={!mask || busy} onClick={() => void keep()}>
               Keep this
+            </button>
+            <button type="button" className={ui.choice} disabled={!candidates.length || pickIdx === 0 || busy} onClick={() => show(candidates, pickIdx - 1)}>
+              Smaller
+            </button>
+            <button type="button" className={ui.choice} disabled={!candidates.length || pickIdx >= candidates.length - 1 || busy} onClick={() => show(candidates, pickIdx + 1)}>
+              Bigger
             </button>
             <button type="button" className={ui.choice} disabled={!points.length || busy} onClick={() => void update(points.slice(0, -1))}>
               Undo

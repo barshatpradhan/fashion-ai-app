@@ -13,7 +13,7 @@ function backend(over: Partial<SamBackend> = {}): SamBackend {
   return {
     ready: vi.fn(async () => {}),
     embed: vi.fn(async () => ++id),
-    mask: vi.fn(async () => MASK),
+    mask: vi.fn(async () => [MASK]),
     ...over,
   };
 }
@@ -28,7 +28,7 @@ describe('GarmentSession', () => {
     const waiting = vi.fn();
     expect(await s.open(jpeg, waiting)).toBe('ready');
     expect(waiting).not.toHaveBeenCalled();
-    expect(await s.select([{ x: 1, y: 0 }])).toBe(MASK);
+    expect(await s.select([{ x: 1, y: 0 }])).toEqual([MASK]);
     expect(b.mask).toHaveBeenCalledWith(1, [{ x: 1, y: 0 }]);
   });
 
@@ -62,7 +62,7 @@ describe('GarmentSession', () => {
   });
 
   it('a tap that never answers gives up after the tap limit (no frozen screen)', async () => {
-    const s = new GarmentSession(backend({ mask: () => new Promise<Mask>(() => {}) }), { ...fast, maskMs: 30 });
+    const s = new GarmentSession(backend({ mask: () => new Promise<Mask[]>(() => {}) }), { ...fast, maskMs: 30 });
     await s.open(jpeg);
     expect(await s.select([{ x: 0, y: 0 }])).toBeNull();
   });
@@ -75,7 +75,7 @@ describe('GarmentSession', () => {
     expect(await s.open(jpeg)).toBe('ready');
     await first;
     expect(b.embed).toHaveBeenCalledTimes(1);
-    expect(await s.select([{ x: 0, y: 0 }])).toBe(MASK);
+    expect(await s.select([{ x: 0, y: 0 }])).toEqual([MASK]);
   });
 
   it('a second photo while the first is still being read: the first never yields a mask, the second does', async () => {
@@ -140,5 +140,13 @@ describe('worker bundling', () => {
   // worker never starts (seen in the browser check, 2026-12-01).
   it('sam.worker.ts does not import samModel.ts', () => {
     expect(readFileSync('lib/image/sam.worker.ts', 'utf8')).not.toMatch(/from '@\/lib\/image\/samModel'/);
+  });
+});
+
+describe('model weights per device', () => {
+  it('fp16 on the graphics chip (WebGPU runs it fast), quantized on the processor (wasm)', async () => {
+    const { dtypeFor } = await import('@/lib/image/samConfig');
+    expect(dtypeFor('webgpu')).toBe('fp16');
+    expect(dtypeFor('wasm')).toBe('q8');
   });
 });

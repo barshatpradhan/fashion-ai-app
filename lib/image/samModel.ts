@@ -6,8 +6,7 @@
  */
 import type { Mask } from '@/lib/image/garmentMask';
 
-export const SAM_MODEL = 'Xenova/sam-vit-base';
-export const SAM_REVISION = 'e9ff25bcbb89d0be0758fcdf28e91193bb7eb6e9';
+export { SAM_MODEL, SAM_REVISION } from '@/lib/image/samConfig';
 export const SAM_DOWNLOAD_TIMEOUT_MS = 90_000;
 export const SAM_EMBED_TIMEOUT_MS = 20_000;
 /** A tap that has not answered by then is a failure (the picker offers the whole photo), never a frozen screen. */
@@ -21,8 +20,11 @@ export type SamBackend = {
   ready(): Promise<void>;
   /** Reads the photo; returns an id for later taps. Only the latest photo is kept. */
   embed(jpeg: Blob): Promise<number>;
-  /** The best mask for these "keep" points, at the photo's size. */
-  mask(photoId: number, points: Point[]): Promise<Mask>;
+  /**
+   * The model's candidate masks for these "keep" points (usually three: a part, the garment, the whole figure),
+   * smallest first, at the photo's size.
+   */
+  mask(photoId: number, points: Point[]): Promise<Mask[]>;
 };
 
 function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
@@ -76,8 +78,8 @@ export class GarmentSession {
     }
   }
 
-  /** The mask for the taps so far; null when the photo is not ready, stale, or the model failed. */
-  async select(points: Point[]): Promise<Mask | null> {
+  /** The candidate masks for the taps so far (smallest first); null when the photo is not ready, stale, or failed. */
+  async select(points: Point[]): Promise<Mask[] | null> {
     const gen = this.gen;
     const id = this.photoId;
     if (id === null || !points.length) return null;
@@ -143,8 +145,8 @@ function workerBackend(): SamBackend {
     },
     embed: (jpeg) => call<number>({ type: 'embed', jpeg }),
     async mask(photoId, points) {
-      const r = await call<{ alpha: Uint8ClampedArray; width: number; height: number }>({ type: 'mask', photoId, points });
-      return { alpha: r.alpha, width: r.width, height: r.height };
+      const r = await call<{ alpha: Uint8ClampedArray; width: number; height: number }[]>({ type: 'mask', photoId, points });
+      return r.map((m) => ({ alpha: m.alpha, width: m.width, height: m.height }));
     },
   };
 }

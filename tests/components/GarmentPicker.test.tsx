@@ -28,7 +28,7 @@ const maskOf = (share: number): Mask => {
 function session(over: Partial<PickerSession> = {}): PickerSession {
   return {
     open: vi.fn(async () => 'ready' as const),
-    select: vi.fn(async () => maskOf(0.3)),
+    select: vi.fn(async () => [maskOf(0.1), maskOf(0.3), maskOf(0.8)]),
     close: vi.fn(),
     ...over,
   };
@@ -79,8 +79,30 @@ describe('GarmentPicker', () => {
     expect((s.select as ReturnType<typeof vi.fn>).mock.calls[2][0] as Point[]).toEqual([{ x: 20, y: 20 }]);
   });
 
+  it('Smaller and Bigger step through the three candidates; the ends disable', async () => {
+    show();
+    await waitFor(() => photo());
+    tap(50, 25);
+    const smaller = () => screen.getByRole('button', { name: 'Smaller' }) as HTMLButtonElement;
+    const bigger = () => screen.getByRole('button', { name: 'Bigger' }) as HTMLButtonElement;
+    await waitFor(() => expect(smaller().disabled).toBe(false));
+    expect(bigger().disabled).toBe(false);
+    fireEvent.click(bigger());
+    expect(bigger().disabled).toBe(true);
+    fireEvent.click(smaller());
+    fireEvent.click(smaller());
+    expect(smaller().disabled).toBe(true);
+  });
+
+  it('Smaller and Bigger are disabled before a tap', async () => {
+    show();
+    await waitFor(() => photo());
+    expect((screen.getByRole('button', { name: 'Smaller' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Bigger' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('a tiny selection is refused', async () => {
-    show(session({ select: vi.fn(async () => maskOf(0.005)) }));
+    show(session({ select: vi.fn(async () => [maskOf(0.002), maskOf(0.005), maskOf(0.008)]) }));
     await waitFor(() => photo());
     tap(50, 25);
     await waitFor(() => expect(screen.getByText('Tap closer to the middle of the garment.')).toBeTruthy());
@@ -95,6 +117,9 @@ describe('GarmentPicker', () => {
     fireEvent.click(keep());
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ kind: 'garment', hash: 'h-garment' })));
     expect(cut).toHaveBeenCalledWith(jpeg, expect.objectContaining({ width: 200, height: 100 }));
+    // The middle candidate (30% of the photo) was cut, not the whole figure.
+    const cutMask = (cut.mock.calls[0] as unknown as [Blob, Mask])[1];
+    expect(cutMask.alpha.filter((v) => v >= 128).length / cutMask.alpha.length).toBeCloseTo(0.3, 1);
   });
 
   it('Use the whole photo after taps returns whole; Choose another photo returns cancel', async () => {
