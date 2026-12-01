@@ -50,8 +50,14 @@ describe('ModelFigure', () => {
     expect(screen.getAllByText('Concept').length).toBe(1);
   });
 
-  it('hides the drawn model from assistive tech', () => {
+  // Owner, 2026-12-01: once a look is made the drawn mannequin behind the pieces goes; only the empty stage keeps it.
+  it('a look shows only its pieces, without the drawn mannequin', () => {
     const { container } = render(<ModelFigure pieces={pieces} showDots={false} />);
+    expect(container.querySelector('svg[data-model]')).toBeNull();
+  });
+
+  it('the empty stage keeps the drawn model, hidden from assistive tech', () => {
+    const { container } = render(<ModelFigure pieces={[]} showDots={false} />);
     expect(container.querySelector('svg[data-model]')?.getAttribute('aria-hidden')).toBe('true');
   });
 

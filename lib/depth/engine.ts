@@ -8,7 +8,8 @@
 export type Pose = { x: number; bottom: number; scale: number; opacity: number; blur: number; z: number };
 
 /** Phone classic constants. */
-export const LINE = { ax: 0.3, ay: 22, sx: 0.32, sy: 22, sr: 0.76, ex: 0.55, d: 4 } as const;
+// ax: the front look stands in the middle of the stage (owner, 2026-12-01; it was 0.3, off to the left).
+export const LINE = { ax: 0.5, ay: 22, sx: 0.32, sy: 22, sr: 0.76, ex: 0.55, d: 4 } as const;
 export const SPRING_K = 95;
 export const SPRING_C = 2 * Math.sqrt(SPRING_K);
 const SUB_STEPS = 3;

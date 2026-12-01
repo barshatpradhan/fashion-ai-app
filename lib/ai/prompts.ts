@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { AiBadOutputError } from '@/lib/ai/errors';
 import { parseVision, VisionParseError, type VisionResult } from '@/lib/ai/visionSchema';
 import { NAMED_STYLES, GENERIC_TAGS, FIBRES, FABRICS } from '@/lib/domain/vocabulary';
+import { knownSlotFor } from '@/lib/domain/slots';
 import type { KbEntry, Garment, StyleProfile } from '@/lib/domain/types';
 
 import { normalizeCareLabel, type CareLabel } from '@/lib/domain/careLabel';
@@ -59,11 +60,19 @@ export function stylePrompt(closet: Garment[], profile: StyleProfile, occasion?:
   return `Suggest 3 outfits using ONLY garments from this closet, referencing them by id.
 Rules:
 - Each outfit uses 2 to 4 different garments.
+- Each outfit must be wearable: a one-piece (dress or jumpsuit), or a bottom with a top or an outer layer over it.
+  A one-piece alone is not an outfit here: add at least one more garment, such as an outer layer or shoes.
+- At most one piece per slot (top, outer, bottom, one-piece, shoes). Never put a one-piece with a top or a bottom.
+- Each garment's "slot" says where it is worn; "unknown" means the name does not say, so use it where it fits.
+- The name and reason may only mention garments that are in that outfit.
 - If any garment has "upcycled": true, every outfit must include at least one of them.
 - Respect the style profile and avoid the listed colors.
 - Never mention stores, shopping, buying, brands or links.
 - Do NOT make any claim about history, origin, culture, era, decades, designers, or brands. Describe only colours, shapes, layering and the occasion.
-Closet: ${JSON.stringify(closet.map((g) => ({ id: g.id, name: g.name, category: g.category, tags: g.tags, upcycled: g.isUpcycled })))}
+Closet: ${JSON.stringify(closet.map((g) => ({
+  id: g.id, name: g.name, category: g.category, slot: knownSlotFor(g.category, `${g.name} ${g.tags.join(' ')}`) ?? 'unknown',
+  tags: g.tags, upcycled: g.isUpcycled,
+})))}
 Style profile: ${JSON.stringify(profile)}
 Occasion: ${occasion ?? 'everyday'}
 Return JSON {"looks": [{"name": string, "garmentIds": string[], "reason": string}]} where "reason" is one short sentence.`;

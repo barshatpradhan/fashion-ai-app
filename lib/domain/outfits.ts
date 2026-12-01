@@ -1,3 +1,4 @@
+import { knownSlotFor, type Slot } from '@/lib/domain/slots';
 import type { Garment, Look } from '@/lib/domain/types';
 
 export const MAX_LOOKS = 3;
@@ -54,9 +55,46 @@ function checkLook(raw: unknown, active: Map<string, Garment>, needUpcycled: boo
   if (!garmentIds.every((id) => active.has(id))) return null;
   if (garmentIds.length < MIN_ITEMS || garmentIds.length > MAX_ITEMS) return null;
   if (needUpcycled && !garmentIds.some((id) => active.get(id)!.isUpcycled)) return null;
+  if (!wearable(garmentIds.map((id) => active.get(id)!))) return null;
+  if (namesMissingGarment(`${name} ${reason}`, garmentIds.map((id) => active.get(id)!))) return null;
   if (mentionsShopping(name) || mentionsShopping(reason)) return null;
   if (mentionsHistory(name) || mentionsHistory(reason)) return null;
   return { name, reason, garmentIds };
+}
+
+/** Garment words a look's name or reason may use, each with the words that mean the same piece. */
+const GARMENT_WORDS: string[][] = [
+  ['skirt'], ['dress', 'gown'], ['jumpsuit', 'playsuit', 'romper'], ['jeans', 'denims'], ['trousers', 'pants', 'chinos', 'slacks'],
+  ['shorts'], ['coat', 'trench', 'parka'], ['jacket', 'bomber'], ['blazer'], ['cardigan'], ['hoodie', 'sweatshirt'],
+  ['tee', 't-shirt', 'tshirt'], ['shirt', 'button-down'], ['blouse'], ['sweater', 'jumper', 'knit'], ['vest', 'gilet'], ['tank', 'camisole', 'cami'],
+];
+const word = (w: string) => new RegExp(`\\b${w.replace('-', '-?')}s?\\b`, 'i');
+
+/**
+ * Whether the text names a garment the look does not have (seen live 2026-12-01: "Simple Skirt" was a jumpsuit and a
+ * coat). A word counts as present when any piece's name or tags use it or a word that means the same.
+ */
+export function namesMissingGarment(text: string, pieces: Garment[]): boolean {
+  // "t-shirt" is a tee, not a "shirt" after a hyphen.
+  const norm = (s: string) => s.replace(/\bt-?shirts?\b/gi, 'tee');
+  const said = norm(text);
+  const have = norm(pieces.map((g) => `${g.name} ${g.tags.join(' ')}`).join(' '));
+  return GARMENT_WORDS.some((group) => group.some((w) => word(w).test(said)) && !group.some((w) => word(w).test(have)));
+}
+
+/**
+ * An outfit someone can wear (owner, 2026-12-01): one piece per slot (accessories aside), a one-piece never with a
+ * top or a bottom, and either a one-piece or a bottom with something on top. Pieces whose name and tags do not say
+ * what they are are not judged, and then the look is not required to be complete.
+ */
+export function wearable(pieces: Garment[]): boolean {
+  const slots = pieces.map((g) => knownSlotFor(g.category, `${g.name} ${g.tags.join(' ')}`));
+  const count = (s: Slot) => slots.filter((x) => x === s).length;
+  for (const s of ['top', 'outer', 'bottom', 'one-piece', 'shoes'] as const) if (count(s) > 1) return false;
+  const onePiece = count('one-piece') > 0, top = count('top') > 0, outer = count('outer') > 0, bottom = count('bottom') > 0;
+  if (onePiece && (top || bottom)) return false;
+  if (slots.some((s) => s === null)) return true;
+  return onePiece || (bottom && (top || outer));
 }
 
 const activeMap = (closet: Garment[]) => new Map(closet.filter((g) => g.status === 'active').map((g) => [g.id, g]));

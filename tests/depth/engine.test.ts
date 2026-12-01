@@ -18,11 +18,12 @@ describe('wrap / depthOf', () => {
 
 describe('lineLayout (phone classic)', () => {
   it('front slot', () => {
-    expect(lineLayout(0, 400)).toEqual({ x: 120, bottom: 22, scale: 1, opacity: 1, blur: 0, z: 1000 });
+    // Owner, 2026-12-01: the front look stands in the middle of the stage (it was at 30%, off to the left).
+    expect(lineLayout(0, 400)).toEqual({ x: 200, bottom: 22, scale: 1, opacity: 1, blur: 0, z: 1000 });
   });
   it('second slot', () => {
     const l = lineLayout(1, 400);
-    expect(l.x).toBeCloseTo(248);
+    expect(l.x).toBeCloseTo(328);
     expect(l.bottom).toBeCloseTo(44);
     expect(l.scale).toBeCloseTo(0.76);
     expect(l.opacity).toBeCloseTo(0.87);

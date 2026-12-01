@@ -17,7 +17,7 @@ type Props = {
 
 const pct = (v: number) => `${(v * 100).toFixed(3)}%`;
 
-/** A drawn, front-facing model wearing the pieces' cut-outs in their slots. No AI, no face, no skin tone. */
+/** The pieces' cut-outs in their slots, front-facing; a drawn model stands in only while there are no pieces. */
 export function ModelFigure({ pieces, showDots, activeId, onDot, spinKey }: Props) {
   const [spin, setSpin] = useState(false);
   const prev = useRef(spinKey);
@@ -45,6 +45,8 @@ export function ModelFigure({ pieces, showDots, activeId, onDot, spinKey }: Prop
   return (
     <div ref={root} className={m.figure} data-spin={spin ? 'true' : undefined}>
       <div className={m.shadow} aria-hidden="true" />
+      {/* The drawn model only holds the empty stage; once a look is made its pieces stand alone (owner, 2026-12-01). */}
+      {pieces.length ? null : (
       <svg className={m.model} data-model viewBox="0 0 200 400" aria-hidden="true" focusable="false">
         <ellipse className={m.skin} cx="100" cy="38" rx="21" ry="26" />
         <rect className={m.skin} x="91" y="60" width="18" height="22" rx="6" />
@@ -54,6 +56,7 @@ export function ModelFigure({ pieces, showDots, activeId, onDot, spinKey }: Prop
         <path className={m.limb} d="M62 196 L78 372 L96 372 L100 214 Z" />
         <path className={m.limb} d="M138 196 L122 372 L104 372 L100 214 Z" />
       </svg>
+      )}
       {pieces.map((p) => {
         const b = layout[p.id];
         return (

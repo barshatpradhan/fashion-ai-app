@@ -21,10 +21,19 @@ const RULES: [Slot, RegExp][] = [
   ['shoes', /\b(shoes?|sneakers?|boots?|sandals?|loafers?|heels?|flats|trainers?|mules?)\b/i],
 ];
 
-export function slotFor(category: 'clothing' | 'accessory', text: string): Slot {
+/** Words that mean a top; anything else unnamed is a piece we cannot place. */
+const TOP = /\b(t-?shirt|tee|shirt|button-down|blouse|top|tank|tank-top|camisole|cami|sweater|jumper|sweatshirt|polo|bodysuit|knit)\b/i;
+
+/** The slot a piece fills, read from its name and tags; null when they do not say (e.g. "New piece"). */
+export function knownSlotFor(category: 'clothing' | 'accessory', text: string): Slot | null {
   if (category === 'accessory') return 'accessory';
   for (const [slot, re] of RULES) if (re.test(text)) return slot;
-  return 'top';
+  return TOP.test(text) ? 'top' : null;
+}
+
+/** Where a piece is drawn on the figure: its known slot, else the top. */
+export function slotFor(category: 'clothing' | 'accessory', text: string): Slot {
+  return knownSlotFor(category, text) ?? 'top';
 }
 
 export function lookKey(garmentIds: string[]): string {
