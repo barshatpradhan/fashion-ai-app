@@ -77,7 +77,7 @@ describe('runGuide', () => {
     (withHistory.repo.loadReviewedEntries as ReturnType<typeof vi.fn>).mockResolvedValue([...ENTRIES, shirt]);
     const body = (await free(withHistory.deps)).body as { history: KbEntry[] };
     expect(body.history.map((h) => h.id)).toEqual(['h-1', 'h-2', 'g-shirt']);
-    expect(body.history[2]).toMatchObject({ title: 'The shirt', body: 'Long an undergarment.', sources: [{ citation: 'V&A' }, { citation: 'Wikipedia' }] });
+    expect(body.history[2]).toMatchObject({ title: 'Shirt', body: 'Long an undergarment.', sources: [{ citation: 'V&A' }, { citation: 'Wikipedia' }] });
 
     const oneSite = { ...shirt, historySources: [two[1], { ...two[1], url: 'https://en.wikipedia.org/wiki/Blouse' }] };
     const without = setup();

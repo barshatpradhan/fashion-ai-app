@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { firstSentence, fabricChoices, humanize, safeHex, safeUrl, featureLabels, verifiedHistory, splitRecipes, fabricNoteFor, materialNotes } from '@/lib/ui/result';
+import { firstSentence, fabricChoices, humanize, safeHex, safeUrl, featureLabels, verifiedHistory, splitRecipes, fabricNoteFor, materialNotes, garmentHistoryTitle } from '@/lib/ui/result';
 import { messageForError, MESSAGES } from '@/lib/ui/messages';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { KbEntry } from '@/lib/domain/types';
@@ -105,5 +105,15 @@ describe('materialNotes', () => {
   });
   it('null for a missing side', () => {
     expect(materialNotes(notes, { fabric: null, fibre: 'wool' })).toEqual({ fabric: null, fibre: null });
+  });
+});
+
+// Owner's screenshot (2026-12-01): a puffer jacket's card read "The hooded puffer jacket" over the trench coat's
+// history. A garment history card is titled from the knowledge entry it belongs to, never from the scan.
+describe('garmentHistoryTitle', () => {
+  it('uses the knowledge entry, not the scanned garment name', () => {
+    expect(garmentHistoryTitle({ title: 'About the coat' })).toBe('The coat');
+    expect(garmentHistoryTitle({ title: 'About jeans' })).toBe('Jeans');
+    expect(garmentHistoryTitle({ title: 'Shirt' })).toBe('Shirt');
   });
 });

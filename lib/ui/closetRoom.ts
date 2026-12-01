@@ -11,8 +11,9 @@ export const SECTION_LABEL: Record<RoomSection, string> = { rail: 'Rail', shelf:
 /** Tops, outerwear, one-pieces and bottoms hang on the rail; accessories sit in the cubbies; shoes on their shelf. */
 export function sectionFor(g: Pick<ClosetGarment, 'category' | 'name' | 'tags'>): RoomSection {
   const slot = slotFor(g.category, [g.name, ...g.tags].join(' '));
-  if (slot === 'accessory') return 'shelf';
   if (slot === 'shoes') return 'shoes';
+  // Every other accessory (hat, earrings, scarf, belt, bag …) sits on the shelf.
+  if (g.category === 'accessory') return 'shelf';
   return 'rail';
 }
 

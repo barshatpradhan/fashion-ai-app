@@ -117,11 +117,11 @@ async function style(userId: string, b: Record<string, unknown>, deps: OutfitDep
   // failure (so a demo falls back to its last good Looks). Whatever comes back, cached or fresh, is
   // re-validated against the current closet.
   const guarded = () => deps.guard(key, async () => {
-    const valid = validateLooks(await deps.style(closet, profile, occasion), closet);
+    const valid = validateLooks(await deps.style(closet, profile, occasion), closet, occasion);
     if (!valid.length) throw new NoValidLooksError();
     return valid;
   }, { timeoutMs: deps.timeoutMs, demo });
-  const attempt = async () => validateLooks(await guarded(), closet);
+  const attempt = async () => validateLooks(await guarded(), closet, occasion);
 
   let looks: Look[] = [];
   try {

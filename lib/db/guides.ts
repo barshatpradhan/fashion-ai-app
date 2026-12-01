@@ -5,7 +5,7 @@ import { getEnvFor } from '@/lib/env';
 import { SCAN_ERRORS, hasFullRecipeAccess } from '@/lib/db/scans';
 import { loadScanState, supabaseCorrectionRepo, type CorrectionRepo } from '@/lib/db/corrections';
 import { matchEntries } from '@/lib/domain/matching';
-import { humanize, profileHistory } from '@/lib/ui/result';
+import { garmentHistoryTitle, profileHistory } from '@/lib/ui/result';
 import { writeGuide } from '@/lib/ai/writer';
 import { generateConceptImage } from '@/lib/ai/imageGen';
 import { withGuard } from '@/lib/ai/guard';
@@ -139,7 +139,7 @@ export async function runGuide(userId: string, input: unknown, deps: GuideDeps):
   // The garment type's own sourced history joins the list (owner, 2026-12-01), so a plain piece has a story too.
   const garmentHistory = r.garment ? profileHistory(r.garment) : null;
   const history: KbEntry[] = garmentHistory && r.garment
-    ? [...r.history, { ...r.garment, kind: 'history', title: `The ${humanize(r.garmentType).toLowerCase()}`, body: garmentHistory.text,
+    ? [...r.history, { ...r.garment, kind: 'history', title: garmentHistoryTitle(r.garment), body: garmentHistory.text,
       sources: r.garment.historySources }]
     : r.history;
   return {

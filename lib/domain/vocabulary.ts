@@ -67,6 +67,15 @@ const DETAILS = [
   'sleeveless', 'buttons', 'zipper', 'pockets', 'pleats', 'ruffles', 'embroidery',
 ] as const;
 
+/**
+ * Accessory words beyond the garment types (scarf, bag, belt and hat are already there), so an accessory added to the
+ * closet keeps what it is as a tag: that places it on the figure and names it for the cut-out (owner, 2026-12-01).
+ */
+export const ACCESSORY_TAGS = [
+  'shoes', 'boots', 'sneakers', 'sandals', 'heels', 'earrings', 'necklace', 'bracelet', 'ring', 'watch',
+  'sunglasses', 'gloves',
+] as const satisfies readonly string[];
+
 export const GENERIC_TAGS: readonly string[] = [
-  ...GARMENT_TYPES, ...FIBRES, ...FABRICS, ...PATTERNS, ...FITS, ...DETAILS,
+  ...GARMENT_TYPES, ...FIBRES, ...FABRICS, ...PATTERNS, ...FITS, ...DETAILS, ...ACCESSORY_TAGS,
 ];

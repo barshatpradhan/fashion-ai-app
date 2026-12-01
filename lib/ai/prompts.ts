@@ -20,6 +20,8 @@ Rules:
 - "image_quality": "blurry" if the garment is too out of focus to see its details, "too_dark" if it is too dark or underexposed to see them, otherwise "clear". Judge the garment, not the background.
 - If no garment is visible, set "is_garment" to false.
 - When garments are layered, describe only the outermost, most visible garment (its type, fabric, fibre and colours), not what shows underneath it.
+- Padded outerwear sewn in puffy horizontal channels (a puffer or down jacket) has "garment_type" "puffer jacket" (or "puffer vest" without sleeves), fabric "quilted", and the tags "jacket" and "quilted"; use "coat" only for one that reaches the knee. It is not a trench coat, a blazer or a leather jacket.
+- Use "coat" only for outerwear that reaches at least mid-thigh; a hip-length one is a "jacket".
 - "tags": choose ONLY from this list, lowercase, written exactly as listed: ${[...NAMED_STYLES, ...GENERIC_TAGS].join(', ')}.
 - Fabric and fibre are two different things. "fabric_guess" is how the cloth is made (its weave, knit or finish: denim, chambray, jersey, corduroy …). "fibre_guess" is what it is made of (cotton, wool, polyester …). A photo rarely proves the fibre: give your best guess with an honest confidence.
 - "fabric_guess.value" and its "alternatives": choose ONLY from this list, lowercase, exactly as listed: ${FABRICS.join(', ')}.
@@ -56,7 +58,20 @@ History entries: ${JSON.stringify(history.map((h) => ({ id: h.id, title: h.title
 Return JSON {"steps": string[], "tools": string[], "historyRefs": string[]}.`;
 }
 
+/**
+ * What each occasion calls for (owner, 2026-12-01: "which dress goes for which event"). What it rules out is the same
+ * as validateLooks enforces (lib/domain/outfits.ts tooCasualFor), so the stylist does not waste looks.
+ */
+const OCCASION_GUIDE: Record<string, string> = {
+  everyday: 'relaxed and comfortable; anything wearable goes.',
+  weekend: 'relaxed and casual; denim, tees, knits, sneakers and loungewear all suit it.',
+  work: 'polished and neat: tailored trousers or skirts, shirts and blouses, blazers, knitwear, simple dresses. No hoodies, sweatshirts, joggers, leggings, shorts, sportswear or graphic tees.',
+  evening: 'dressier: dresses, jumpsuits, satin, silk, velvet or lace, a sharp jacket, heels; dark jeans only with a dressy top. No hoodies, sweatshirts, joggers, leggings, shorts or sportswear.',
+  event: 'the dressiest (a wedding, a party, a ceremony): dresses, jumpsuits, suits and tailoring, fine fabrics, heels or smart shoes. No jeans or denim, sneakers, tees, tank tops, hoodies, sweatshirts, joggers, shorts or sportswear.',
+};
+
 export function stylePrompt(closet: Garment[], profile: StyleProfile, occasion?: string): string {
+  const occ = occasion && OCCASION_GUIDE[occasion] ? occasion : 'everyday';
   return `Suggest 3 outfits using ONLY garments from this closet, referencing them by id.
 Rules:
 - Each outfit uses 2 to 4 different garments.
@@ -74,7 +89,8 @@ Closet: ${JSON.stringify(closet.map((g) => ({
   tags: g.tags, upcycled: g.isUpcycled,
 })))}
 Style profile: ${JSON.stringify(profile)}
-Occasion: ${occasion ?? 'everyday'}
+Occasion: ${occ}: ${OCCASION_GUIDE[occ]}
+Every outfit must suit this occasion. If the closet cannot make 3 that suit it, return fewer.
 Return JSON {"looks": [{"name": string, "garmentIds": string[], "reason": string}]} where "reason" is one short sentence.`;
 }
 

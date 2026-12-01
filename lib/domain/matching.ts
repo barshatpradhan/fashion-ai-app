@@ -22,7 +22,20 @@ const fabricFamily = (f: string) => (KNITS.has(f) ? 'knit' : f);
  * its tags) must include the scanned type, and the fabrics it is written for (fabric tags, e.g. denim) must include
  * the garment's fabric, knits counting as one family. A recipe that names neither fits anything it shares tags with.
  */
-function fits(recipe: KbEntry, scanTypes: Set<string>, fabric: string): boolean {
+/**
+ * Materials that need their own techniques (owner, 2026-12-01: a puffer was offered a wool-coat and a leather
+ * recipe): leather and suede are cut and finished alike, and quilted (padded) cloth leaks its filling when cut.
+ */
+const SPECIAL: Record<string, string> = { leather: 'leather', suede: 'leather', quilted: 'quilted' };
+const specialOf = (words: string[]) => new Set(words.map(lc).flatMap((w) => (SPECIAL[w] ? [SPECIAL[w]] : [])));
+
+function fits(recipe: KbEntry, scanTypes: Set<string>, fabric: string, fibre = ''): boolean {
+  // A recipe written for leather, suede or quilted cloth goes only to garments of it, and those garments get only
+  // recipes written for them.
+  const wants = specialOf(recipe.tags);
+  const has = specialOf([fabric, fibre]);
+  if (wants.size && ![...wants].some((m) => has.has(m))) return false;
+  if (has.size && ![...has].some((m) => wants.has(m))) return false;
   const types = (recipe.garmentTypes?.length ? recipe.garmentTypes : recipe.tags).map(asTag).filter((t) => garmentTypes.has(t));
   // A scan whose type is not in the vocabulary ("top") cannot be checked by type, so only its fabric decides.
   if (types.length && scanTypes.size && !types.some((t) => scanTypes.has(t))) return false;
@@ -33,17 +46,25 @@ function fits(recipe: KbEntry, scanTypes: Set<string>, fabric: string): boolean 
 }
 
 /**
- * The reviewed garment-knowledge entry for the scanned type: the (corrected) garment type if it is a
- * vocabulary type, else the first garment-type tag the scan carries ("Denim jacket" tagged jacket).
+ * The garment's main type in the vocabulary: its (corrected) garment type, else that type's last word ("puffer
+ * jacket" -> jacket), else the first garment-type tag the scan carries. Null when none is a vocabulary type.
+ */
+function mainType(garmentType: string, tags: string[]): string | null {
+  const t = asTag(garmentType);
+  if (garmentTypes.has(t)) return t;
+  const last = t.split('-').pop() ?? '';
+  if (garmentTypes.has(last)) return last;
+  return tags.map(asTag).find((x) => garmentTypes.has(x)) ?? null;
+}
+
+/**
+ * The reviewed garment-knowledge entry for the garment's main type, and only that type: a hooded puffer jacket also
+ * tagged "hoodie" must never show the hoodie's history when the jacket has no entry (seen live 2026-12-01).
  */
 function garmentNoteFor(entries: KbEntry[], garmentType: string, tags: string[]): KbEntry | null {
-  const byType = new Map(entries.filter((e) => e.kind === 'garment' && e.garmentType).map((e) => [asTag(e.garmentType!), e]));
-  const candidates = [asTag(garmentType), ...tags.map(asTag).filter((t) => garmentTypes.has(t))];
-  for (const c of candidates) {
-    const hit = byType.get(c);
-    if (hit) return hit;
-  }
-  return null;
+  const type = mainType(garmentType, tags);
+  if (!type) return null;
+  return entries.find((e) => e.kind === 'garment' && e.garmentType && asTag(e.garmentType) === type) ?? null;
 }
 
 /** Stable ranking by overlap with `scanTags`; zero overlap excluded. */
@@ -89,7 +110,7 @@ export function matchEntries(v: VisionResult, c: Confirmed, entries: KbEntry[]):
   }
   // Free Recipe (§6.6 rule 5): best-matching beginner from the FULL ranked list, else the best of any level.
   const scanTypes = new Set([asTag(garmentType), ...v.tags.map(asTag)].filter((t) => garmentTypes.has(t)));
-  const ranked = rank(reviewed.filter((e) => e.kind === 'redesign' && fits(e, scanTypes, fabric)), scanTags);
+  const ranked = rank(reviewed.filter((e) => e.kind === 'redesign' && fits(e, scanTypes, fabric, fibre)), scanTags);
   const free = ranked.find((r) => r.difficulty === 'beginner') ?? ranked[0];
   const recipes = ranked.slice(0, MAX_RECIPES);
   // A beginner ranked below the cap is swapped in as the last shown Recipe so the free one is always shown.

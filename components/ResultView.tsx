@@ -7,7 +7,7 @@ import { isLockedRecipe, type PublicMatch } from '@/lib/domain/redact';
 import { messageForError } from '@/lib/ui/messages';
 import {
   fabricChoices, featureLabels, firstSentence, humanize, safeUrl, splitRecipes, verifiedHistory,
-  legacyMaterial, materialLine, compositionText, materialNotes, profileHistory, FIBRE_SURE_THRESHOLD,
+  legacyMaterial, materialLine, compositionText, materialNotes, profileHistory, garmentHistoryTitle, FIBRE_SURE_THRESHOLD,
 } from '@/lib/ui/result';
 import type { Material } from '@/lib/domain/material';
 import { CareLabelButton } from './CareLabelButton';
@@ -142,7 +142,9 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
   // What the knowledge base lacks, asked of the AI fallback (owner, 2026-12-01): the whole profile when there is no
   // reviewed entry, only the history when the entry has none. Vocabulary words only.
   const asks: KnowledgeAsk[] = [];
-  const typeWord = garmentType.trim().toLowerCase().replace(/[\s_]+/g, '-');
+  // The main type, as matching reads it: "puffer jacket" is a jacket.
+  const fullType = garmentType.trim().toLowerCase().replace(/[\s_]+/g, '-');
+  const typeWord = (GARMENT_TYPES as readonly string[]).includes(fullType) ? fullType : fullType.split('-').pop() ?? '';
   if ((GARMENT_TYPES as readonly string[]).includes(typeWord) && !garmentHistory) {
     asks.push({ kind: 'garment', word: typeWord, historyOnly: Boolean(match.garmentNote) });
   }
@@ -235,7 +237,7 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
           <div className={ui.grid}>
             {history.map((h) => <HistoryCard key={h.id} entry={h} />)}
             {garmentHistory && match.garmentNote ? (
-              <HistoryCard entry={{ title: `The ${garmentName.toLowerCase()}`, body: garmentHistory.text, sources: garmentHistory.sources }} />
+              <HistoryCard entry={{ title: garmentHistoryTitle(match.garmentNote), body: garmentHistory.text, sources: garmentHistory.sources }} />
             ) : null}
           </div>
         ) : materialHistory ? null : (

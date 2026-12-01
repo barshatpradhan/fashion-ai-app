@@ -16,6 +16,7 @@ import type { ConceptCard } from '@/lib/ui/concepts';
 import { AllowanceBadge } from '@/components/AllowanceBadge';
 import { UpgradeButton } from '@/components/UpgradeButton';
 import { Button } from '@/components/Button';
+import { AccessoryKindPicker, withKindTag } from '@/components/AccessoryKindPicker';
 import { LoadingMark } from '@/components/LoadingMark';
 import ld from '@/components/loading.module.css';
 import ui from '@/components/ui.module.css';
@@ -29,7 +30,7 @@ type ConceptsLoad = { kind: 'idle' } | { kind: 'loading' } | { kind: 'ready'; co
 
 const FORM_COPY: Record<Mode, { title: string; namePlaceholder: string; tagsPlaceholder: string }> = {
   quick_add: { title: 'Quick add a piece', namePlaceholder: 'Blue denim jacket', tagsPlaceholder: 'jacket, denim, relaxed' },
-  accessory: { title: 'Add an accessory', namePlaceholder: 'Woven belt', tagsPlaceholder: 'belt, leather' },
+  accessory: { title: 'Add an accessory', namePlaceholder: 'Gold hoop earrings', tagsPlaceholder: 'gold, leather' },
 };
 
 export default function ClosetPage() {
@@ -63,6 +64,8 @@ export default function ClosetPage() {
   const [cutting, setCutting] = useState<number>(0);
   const tried = useRef(new Set<string>());
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
+  /** An accessory's kind (null until chosen; '' is Other): places it on the figure and names it for the cut-out. */
+  const [kind, setKind] = useState<string | null>(null);
   const [photoPending, setPhotoPending] = useState(false);
   // A closed (or switched) form forgets its photo choice.
   useEffect(() => { setPhoto(null); setPhotoPending(false); }, [mode]);
@@ -116,7 +119,8 @@ export default function ClosetPage() {
       return;
     }
     const name = String(form.get('name') ?? '');
-    const tags = String(form.get('tags') ?? '').split(',').map((t) => t.trim()).filter(Boolean);
+    const typed = String(form.get('tags') ?? '').split(',').map((t) => t.trim()).filter(Boolean);
+    const tags = mode === 'accessory' ? withKindTag(kind ?? '', typed) : typed;
     setError(null);
     setNotice(null);
     let uploaded: string[] = [];
@@ -134,7 +138,7 @@ export default function ClosetPage() {
       } else {
         setMode(null);
         setPhoto(null);
-        setNotice(mode === 'accessory' ? 'Accessory added to your rail.' : 'Added to your rail.');
+        setNotice(mode === 'accessory' ? 'Accessory added to your shelf.' : 'Added to your rail.');
         await refresh();
       }
     } catch (err) {
@@ -165,6 +169,7 @@ export default function ClosetPage() {
   const openForm = (m: Mode) => {
     setError(null);
     setNotice(null);
+    setKind(null);
     setMode((cur) => (cur === m ? null : m));
   };
 
@@ -239,6 +244,13 @@ export default function ClosetPage() {
                 onChange={setPhoto} onPending={setPhotoPending} onError={setError} />
               <span className={c.fieldHint}>Wearing it in the photo? Tap just the piece, and only the piece is kept. Uses 1 upload.</span>
             </div>
+            {mode === 'accessory' ? (
+              <div className={c.field}>
+                <span>What is it?</span>
+                <AccessoryKindPicker value={kind} onChange={setKind} disabled={working} />
+                <span className={c.fieldHint}>So it sits in the right place on your looks, like shoes at the feet.</span>
+              </div>
+            ) : null}
             <label className={c.field}>
               Name (optional)
               <input className={c.input} name="name" type="text" maxLength={60} placeholder={FORM_COPY[mode].namePlaceholder} disabled={working} />
@@ -249,7 +261,9 @@ export default function ClosetPage() {
               <span className={c.fieldHint}>Separate with commas. We keep words from our garment, fabric and style list.</span>
             </label>
             <div className={c.detailActions}>
-              <Button type="submit" loading={working} disabled={!photo || photoPending}>Hang it on the rail</Button>
+              <Button type="submit" loading={working} disabled={!photo || photoPending || (mode === 'accessory' && kind === null)}>
+                {mode === 'accessory' ? 'Add it to the shelf' : 'Hang it on the rail'}
+              </Button>
               <button type="button" className={ui.choice} onClick={() => setMode(null)} disabled={working}>Cancel</button>
             </div>
           </form>

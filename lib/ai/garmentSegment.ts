@@ -7,7 +7,7 @@ import 'server-only';
  * cropped to the garment. Null on any failure or a low score: the caller keeps the cut-out it already has.
  */
 import sharp from 'sharp';
-import { GARMENT_TYPES } from '@/lib/domain/vocabulary';
+import { ACCESSORY_TAGS, GARMENT_TYPES } from '@/lib/domain/vocabulary';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 
 export const SAM3_URL = 'https://fal.run/fal-ai/sam-3/image';
@@ -33,9 +33,9 @@ export function garmentPrompt(v: Pick<VisionResult, 'garment_type' | 'colors'>):
   return colour ? `${colour} ${type}` : type;
 }
 
-/** A closet piece: its garment-type tag, else the name the user gave it, else "garment". */
+/** A closet piece: its garment-type or accessory tag, else the name the user gave it, else "garment". */
 export function closetPrompt(tags: string[], name: string | null | undefined): string {
-  const type = tags.map(lc).find((t) => (GARMENT_TYPES as readonly string[]).includes(t));
+  const type = tags.map(lc).find((t) => (GARMENT_TYPES as readonly string[]).includes(t) || (ACCESSORY_TAGS as readonly string[]).includes(t));
   if (type) return type.replace(/-/g, ' ');
   return lc(name).replace(/[^\p{L}\p{N} '-]/gu, '').slice(0, 60).trim() || 'garment';
 }

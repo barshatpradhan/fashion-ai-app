@@ -51,6 +51,11 @@
   pointer-events: none;
 }
 
+/* The other half of a pair (a shoe or an earring), flipped left to right. */
+.layer[data-mirrored='true'] img {
+  transform: scaleX(-1);
+}
+
 .placeholder {
   display: block;
   width: 80%;

@@ -3,7 +3,7 @@ import { slotFor, lookKey, dollLayout, resolveDots, SLOT_BOX } from '@/lib/domai
 
 describe('slotFor', () => {
   it.each([
-    ['accessory', 'gold hoops', 'accessory'],
+    ['accessory', 'gold hoops', 'ears'],
     ['clothing', 'Linen slip dress', 'one-piece'],
     ['clothing', 'wide-leg trousers', 'bottom'],
     ['clothing', 'denim jacket', 'outer'],
@@ -12,6 +12,24 @@ describe('slotFor', () => {
     ['clothing', 'mystery thing', 'top'],
   ] as const)('%s "%s" -> %s', (cat, text, slot) => {
     expect(slotFor(cat, text)).toBe(slot);
+  });
+});
+
+// Owner's screenshot (2026-12-01): a boot was drawn on the figure's head, because every accessory shared one spot.
+// Each kind of accessory now has its own place on the figure.
+describe('accessory slots', () => {
+  it.each([
+    ['black ankle boots', 'shoes'], ['white sneakers', 'shoes'], ['gold hoop earrings', 'ears'], ['silk scarf', 'neck'],
+    ['pearl necklace', 'neck'], ['leather belt', 'waist'], ['canvas tote bag', 'hand'], ['silver watch', 'hand'],
+    ['straw hat', 'head'], ['sunglasses', 'head'], ['brooch', 'accessory'],
+  ] as const)('"%s" -> %s', (text, slot) => {
+    expect(slotFor('accessory', text)).toBe(slot);
+  });
+
+  it('every slot has a box on the figure, shoes at the feet and hats at the head', () => {
+    for (const s of ['head', 'ears', 'neck', 'waist', 'hand', 'shoes', 'accessory'] as const) expect(SLOT_BOX[s]).toBeTruthy();
+    expect(SLOT_BOX.shoes.y).toBeGreaterThan(0.8);
+    expect(SLOT_BOX.head.y).toBeLessThan(0.1);
   });
 });
 
@@ -77,5 +95,25 @@ describe('separateDots', () => {
   it('leaves clear dots alone', () => {
     const d = { a: { x: 0.5, y: 0.2 }, b: { x: 0.5, y: 0.7 } };
     expect(separateDots(['a', 'b'], d)).toEqual(d);
+  });
+});
+
+// Owner's screenshot (2026-12-01): a long skirt ran into the shoes and nothing left room at the head. Each place has
+// its own band, top to bottom: head, ears, neck, top, waist, bottom, shoes; all inside the figure's frame.
+describe('the figure bands', () => {
+  const end = (s: keyof typeof SLOT_BOX) => SLOT_BOX[s].y + SLOT_BOX[s].h;
+  it('stack from head to shoes without the clothes running into the head, neck or shoes', () => {
+    expect(end('head')).toBeLessThanOrEqual(SLOT_BOX.neck.y + 0.01);
+    expect(end('neck')).toBeLessThanOrEqual(SLOT_BOX.top.y + 0.01);
+    expect(end('neck')).toBeLessThanOrEqual(SLOT_BOX.outer.y + 0.01);
+    expect(end('bottom')).toBeLessThanOrEqual(SLOT_BOX.shoes.y);
+    expect(end('one-piece')).toBeLessThanOrEqual(SLOT_BOX.shoes.y);
+    expect(SLOT_BOX.ears.y).toBeLessThan(SLOT_BOX.neck.y);
+  });
+  it('every box is inside the frame', () => {
+    for (const b of Object.values(SLOT_BOX)) {
+      expect(b.x).toBeGreaterThanOrEqual(0); expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.w).toBeLessThanOrEqual(1); expect(b.y + b.h).toBeLessThanOrEqual(1);
+    }
   });
 });

@@ -170,3 +170,69 @@ describe('validateLooks: the name matches the clothes', () => {
     expect(validateLooks({ looks: [look(['tee', 'trousers'], { name: 'Easy day', reason: 'A white t-shirt with trousers.' })] }, plain)).toHaveLength(1);
   });
 });
+
+// Accessories (owner, 2026-12-01): a look may add them, one per place (one pair of shoes, one hat, one pair of
+// earrings, one belt), up to two at the neck, any in the hand. They never make a look wearable on their own.
+describe('validateLooks: accessories', () => {
+  const acc = (id: string, name: string) => g(id, { name, category: 'accessory' });
+  const wardrobe = [
+    g('tee', { name: 'White tee', tags: ['t-shirt'] }), g('jeans', { name: 'Blue jeans', tags: ['jeans'] }),
+    acc('boots', 'Black ankle boots'), acc('sneakers', 'White sneakers'), acc('hoops', 'Gold hoop earrings'),
+    acc('studs', 'Pearl studs'), acc('scarf', 'Silk scarf'), acc('bag', 'Canvas tote bag'),
+  ];
+  const ok = (ids: string[]) => validateLooks({ looks: [look(ids)] }, wardrobe).length === 1;
+
+  it('keeps an outfit with accessories in different places', () => {
+    expect(ok(['tee', 'jeans', 'boots', 'hoops'])).toBe(true);
+    expect(ok(['tee', 'jeans', 'scarf', 'bag'])).toBe(true);
+  });
+
+  it('drops two pairs of shoes or two pairs of earrings', () => {
+    expect(ok(['tee', 'jeans', 'boots', 'sneakers'])).toBe(false);
+    expect(ok(['tee', 'jeans', 'hoops', 'studs'])).toBe(false);
+  });
+
+  it('accessories alone are not an outfit', () => {
+    expect(ok(['boots', 'bag'])).toBe(false);
+  });
+});
+
+// Owner, 2026-12-01: "Style me should be smart enough which dress goes for which event, accurately". A look that puts
+// a clearly too-casual piece into a dressier occasion is dropped; relaxed occasions take anything.
+describe('validateLooks: the occasion', () => {
+  const wardrobe = [
+    g('tee', { name: 'White tee', tags: ['t-shirt'] }), g('shirt', { name: 'Silk blouse', tags: ['blouse', 'silk'] }),
+    g('hoodie', { name: 'Grey hoodie', tags: ['hoodie'] }), g('joggers', { name: 'Grey joggers', tags: [] }),
+    g('jeans', { name: 'Blue jeans', tags: ['jeans', 'denim'] }), g('trousers', { name: 'Black tailored trousers', tags: ['pants'] }),
+    g('shorts', { name: 'Denim shorts', tags: ['shorts'] }), g('dress', { name: 'Satin slip dress', tags: ['dress', 'satin'] }),
+    g('blazer', { name: 'Navy blazer', tags: ['blazer'] }),
+    g('sneakers', { name: 'White sneakers', category: 'accessory', tags: ['sneakers'] }),
+    g('heels', { name: 'Black heels', category: 'accessory', tags: ['heels'] }),
+  ];
+  const ok = (ids: string[], occasion: string) => validateLooks({ looks: [look(ids)] }, wardrobe, occasion).length === 1;
+
+  it('work: no hoodies, joggers, shorts or graphic tees', () => {
+    expect(ok(['hoodie', 'trousers'], 'work')).toBe(false);
+    expect(ok(['shirt', 'joggers'], 'work')).toBe(false);
+    expect(ok(['shirt', 'shorts'], 'work')).toBe(false);
+    expect(ok(['shirt', 'trousers', 'blazer'], 'work')).toBe(true);
+  });
+
+  it('event: the dressiest, so no jeans, sneakers, tees or shorts either', () => {
+    expect(ok(['tee', 'trousers'], 'event')).toBe(false);
+    expect(ok(['shirt', 'jeans'], 'event')).toBe(false);
+    expect(ok(['dress', 'sneakers'], 'event')).toBe(false);
+    expect(ok(['dress', 'heels'], 'event')).toBe(true);
+  });
+
+  it('evening: no hoodies, joggers or shorts; jeans with a dressy top are fine', () => {
+    expect(ok(['hoodie', 'jeans'], 'evening')).toBe(false);
+    expect(ok(['shirt', 'jeans', 'heels'], 'evening')).toBe(true);
+  });
+
+  it('everyday and weekend take anything wearable, and no occasion means everyday', () => {
+    expect(ok(['hoodie', 'joggers'], 'weekend')).toBe(true);
+    expect(ok(['tee', 'shorts'], 'everyday')).toBe(true);
+    expect(validateLooks({ looks: [look(['hoodie', 'joggers'])] }, wardrobe)).toHaveLength(1);
+  });
+});

@@ -199,3 +199,49 @@ describe('matchEntries: pattern history', () => {
     expect(matchEntries(vision({ tags: ['stripes'] }), none, [breton]).history).toEqual([]);
   });
 });
+
+// Owner's screenshots (2026-12-01): a puffer jacket was offered "Long coat into a hip-length jacket" and "Leather
+// jacket into a vest". Leather, suede and quilted (padded) cloth each need their own techniques: a recipe written
+// for one goes only to garments of it, and a garment of one gets only recipes written for it.
+describe('matchEntries: materials that need their own techniques', () => {
+  const puffer = vision({ garment_type: 'puffer jacket', fabric_guess: { value: 'quilted', confidence: 0.8, alternatives: [] },
+    fibre_guess: { value: 'polyester', confidence: 0.6, alternatives: [] }, tags: ['jacket', 'quilted'] });
+  const woolCoatShorten = entry({ id: 'shorten-coat', tags: ['coat', 'wool'], garmentTypes: ['coat', 'jacket'] });
+  const leatherVest = entry({ id: 'leather-vest', tags: ['jacket', 'leather', 'vest'], garmentTypes: ['jacket'] });
+  const pufferVest = entry({ id: 'puffer-vest', tags: ['jacket', 'quilted', 'vest'], garmentTypes: ['jacket', 'coat'] });
+
+  it('a puffer only gets recipes written for quilted cloth', () => {
+    expect(matchEntries(puffer, none, [woolCoatShorten, leatherVest, pufferVest]).recipes.map((r) => r.id)).toEqual(['puffer-vest']);
+  });
+
+  it('a leather recipe only goes to leather (fibre) or suede', () => {
+    const denim = vision({ garment_type: 'jacket', fabric_guess: { value: 'denim', confidence: 0.9, alternatives: [] }, tags: ['jacket'] });
+    expect(matchEntries(denim, none, [leatherVest]).recipes).toEqual([]);
+    const leather = vision({ garment_type: 'jacket', fabric_guess: { value: 'twill', confidence: 0.3, alternatives: [] },
+      fibre_guess: { value: 'leather', confidence: 0.9, alternatives: [] }, tags: ['jacket', 'leather'] });
+    expect(matchEntries(leather, none, [leatherVest, woolCoatShorten]).recipes.map((r) => r.id)).toEqual(['leather-vest']);
+  });
+
+  it('a confirmed fibre decides too', () => {
+    const jacket = vision({ garment_type: 'jacket', fabric_guess: { value: 'twill', confidence: 0.5, alternatives: [] }, tags: ['jacket'] });
+    expect(matchEntries(jacket, { namedStyles: [], fibre: 'leather' }, [leatherVest]).recipes.map((r) => r.id)).toEqual(['leather-vest']);
+  });
+});
+
+// Seen live (2026-12-01): a hooded puffer jacket, tagged "jacket" and "hoodie", showed the hoodie's history because
+// the jacket entry was not reviewed and the lookup fell through to the next tag. The garment's main type decides:
+// its garment type, else that type's last word ("puffer jacket" -> jacket), else its first garment tag.
+describe('matchEntries: the garment note is the main type only', () => {
+  const note = (type: string) => entry({ id: `g-${type}`, kind: 'garment', tags: [type], garmentType: type });
+  const puffer = vision({ garment_type: 'puffer jacket', tags: ['jacket', 'quilted', 'hoodie'] });
+
+  it('"puffer jacket" is a jacket: never the hoodie entry, even when the jacket entry is missing', () => {
+    expect(matchEntries(puffer, none, [note('hoodie')]).garmentNote).toBeNull();
+    expect(matchEntries(puffer, none, [note('hoodie'), note('jacket')]).garmentNote?.id).toBe('g-jacket');
+  });
+
+  it('a type outside the vocabulary with no matching last word uses the first garment tag', () => {
+    const v = vision({ garment_type: 'kaftan', tags: ['dress', 'shirt'] });
+    expect(matchEntries(v, none, [note('shirt'), note('dress')]).garmentNote?.id).toBe('g-dress');
+  });
+});

@@ -83,3 +83,26 @@ describe('ModelFigure', () => {
     }
   });
 });
+
+// Owner, 2026-12-01: one uploaded shoe or earring is shown as a pair, the left one mirrored.
+describe('ModelFigure: pairs', () => {
+  const pair = (slot: 'shoes' | 'ears' | 'hand') => [{ id: 'p', slot, name: 'Piece', imageUrl: 'https://img/p.png', concept: false }];
+
+  it('shows one shoe as a pair: two images, one mirrored', () => {
+    const { container } = render(<ModelFigure pieces={pair('shoes')} showDots={false} />);
+    const imgs = container.querySelectorAll('[data-piece="p"] img');
+    expect(imgs).toHaveLength(2);
+    expect(container.querySelectorAll('[data-piece="p"][data-mirrored="true"]')).toHaveLength(1);
+  });
+
+  it('shows one earring as a pair too, but a bag once', () => {
+    expect(render(<ModelFigure pieces={pair('ears')} showDots={false} />).container.querySelectorAll('[data-piece="p"] img')).toHaveLength(2);
+    cleanup();
+    expect(render(<ModelFigure pieces={pair('hand')} showDots={false} />).container.querySelectorAll('[data-piece="p"] img')).toHaveLength(1);
+  });
+
+  it('a pair still has one dot', () => {
+    render(<ModelFigure pieces={pair('shoes')} showDots onDot={() => {}} />);
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+  });
+});

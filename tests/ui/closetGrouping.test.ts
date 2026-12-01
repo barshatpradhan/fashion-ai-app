@@ -16,6 +16,10 @@ describe('room sections (slotFor on each piece)', () => {
     expect(sectionFor(g('d', { name: 'Wide jeans' }))).toBe('rail');
     expect(sectionFor(g('e', { category: 'accessory', name: 'Woven belt' }))).toBe('shelf');
     expect(sectionFor(g('f', { name: 'Canvas sneakers' }))).toBe('shoes');
+    // Accessories by kind (owner, 2026-12-01): shoes uploaded as an accessory go with the shoes, the rest on the shelf.
+    expect(sectionFor(g('h', { category: 'accessory', name: 'Black ankle boots' }))).toBe('shoes');
+    expect(sectionFor(g('i', { category: 'accessory', name: 'Gold hoop earrings' }))).toBe('shelf');
+    expect(sectionFor(g('j', { category: 'accessory', name: 'Silk scarf' }))).toBe('shelf');
   });
 
   it('reads the tags as well as the name', () => {

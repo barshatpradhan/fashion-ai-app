@@ -57,3 +57,14 @@ describe('fibre and fabric vocabularies', () => {
     expect(splitLegacyFabric(null)).toEqual({ fabric: null, fibre: null });
   });
 });
+
+// Owner, 2026-12-01: upload accessories such as shoes, scarves and earrings. Their words are tags, so the closet keeps
+// them (filterTags) and each is placed and cut out by what it is.
+describe('accessory words', () => {
+  it('are generic tags, lowercase and unique, and include shoes, earrings and the rest', async () => {
+    const { ACCESSORY_TAGS } = await import('@/lib/domain/vocabulary');
+    for (const w of ['shoes', 'boots', 'earrings', 'necklace', 'bracelet', 'watch', 'sunglasses']) expect(ACCESSORY_TAGS).toContain(w);
+    for (const w of ACCESSORY_TAGS) { expect(GENERIC_TAGS).toContain(w); expect(w).toBe(w.toLowerCase()); }
+    expect(new Set(ACCESSORY_TAGS).size).toBe(ACCESSORY_TAGS.length);
+  });
+});

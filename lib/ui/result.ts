@@ -121,3 +121,12 @@ export function profileHistory(e: KbEntry): ProfileHistory | null {
   if (sources.length < 2 || sourceSites(sources) < 2) return null;
   return { text: e.history, sources: sources.map(({ citation, url }) => ({ citation, url })) };
 }
+
+/**
+ * A garment history card's title, from the knowledge entry it belongs to ("About the coat" -> "The coat"), never the
+ * scanned garment's name: a puffer jacket must not present the coat entry's history as its own (owner, 2026-12-01).
+ */
+export function garmentHistoryTitle(note: { title: string }): string {
+  const t = note.title.replace(/^about\s+/i, '').trim();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : note.title;
+}

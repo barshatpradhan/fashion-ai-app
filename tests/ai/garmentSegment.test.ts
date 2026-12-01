@@ -86,5 +86,8 @@ describe('prompts', () => {
     expect(closetPrompt(['black', 'skirt', 'wool'], 'Party piece')).toBe('skirt');
     expect(closetPrompt(['wool'], 'Black maxi skirt')).toBe('black maxi skirt');
     expect(closetPrompt([], '')).toBe('garment');
+    // An accessory is cut out by what it is.
+    expect(closetPrompt(['boots', 'leather'], 'My favourites')).toBe('boots');
+    expect(closetPrompt(['earrings'], '')).toBe('earrings');
   });
 });
