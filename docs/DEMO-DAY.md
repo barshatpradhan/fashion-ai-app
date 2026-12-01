@@ -92,6 +92,12 @@ Order, with what to say or point at:
 - **Knowledge base review is still open.** The 8 history entries are drafts, so results show "No verified history" until a team member reviews them (`kb:review`). The 20 recipes and 5 fabric notes were marked reviewed as `claude-dev` so the flow could be tested: re-review them under your own names.
 - The anonymous Free allowance (10 uploads, 10 looks) is per browser session; the demo account is never blocked.
 
+- **Worn photos (tap the garment).** The first time a phone uses it, the garment picker downloads its model: about
+  190 MB on phones with WebGPU (about 106 MB otherwise), then it stays on the phone. Opening the scan page on Wi-Fi
+  starts the download and warm-up in the background; do this on the demo phone the day before. Reading a photo then
+  takes about 11-30 s on a laptop graphics chip (up to 45 s is allowed; the screen says it can take up to a minute on a
+  phone). One tap may keep all the clothing: press "Smaller" for just the piece. No migration is needed.
+
 ## 7. Verified against the real project (2026-11-23/24)
 
 Checked by hand in the browser (desktop Chrome) against the live Supabase project, Gemini `gemini-3.5-flash` and OpenAI `gpt-image-2`:
