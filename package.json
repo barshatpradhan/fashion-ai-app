@@ -10,6 +10,7 @@
     "test:smoke": "vitest run --config vitest.smoke.config.ts",
     "kb:import": "tsx --env-file=.env --conditions=react-server scripts/import-kb.ts",
     "kb:review": "tsx --env-file=.env --conditions=react-server scripts/review-kb.ts",
+    "kb:promote": "tsx --env-file=.env --conditions=react-server scripts/promote-kb.ts",
     "seed:demo": "tsx --env-file=.env --conditions=react-server scripts/seed-demo.ts",
     "prescan": "tsx --env-file=.env --conditions=react-server scripts/prescan.ts",
     "screens:mobile": "tsx --env-file=.env --conditions=react-server scripts/screenshots.ts",
