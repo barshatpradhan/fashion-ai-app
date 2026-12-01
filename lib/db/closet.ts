@@ -15,6 +15,7 @@ import { confirmedForScan, storedFibre } from '@/lib/domain/material';
 import { GENERIC_TAGS, NAMED_STYLES } from '@/lib/domain/vocabulary';
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import { closetPrompt, falSegmenter } from '@/lib/ai/garmentSegment';
+import { knownSlotFor } from '@/lib/domain/slots';
 
 export const CLOSET_ERRORS = {
   notFound: 'not_found',
@@ -39,6 +40,8 @@ export type GarmentRow = {
   cutoutPath: string | null;
   imageKind: 'photo' | 'concept'; tags: string[]; status: GarmentStatus;
   sourceGarmentId: string | null; recipeId: string | null; createdAt: string;
+  /** Shoes: the AI-drawn front-facing pair for the WOS figure (0019); the closet keeps the photo. */
+  frontPath?: string | null;
 };
 
 /**
@@ -61,6 +64,8 @@ export type ClosetGarment = {
   id: string; category: GarmentRow['category']; name: string; imageKind: GarmentRow['imageKind'];
   tags: string[]; status: GarmentStatus; isUpcycled: boolean; scanId: string | null; recipeId: string | null;
   createdAt: string; imageUrl: string | null;
+  /** Shoes: the front-facing pair the WOS figure shows (signed), when one was drawn. */
+  frontUrl?: string | null;
   /** A photo saved without a cut-out (background removal failed then): the page cuts it out and saves it. */
   needsCutout: boolean;
 };
@@ -112,6 +117,8 @@ export type ClosetDeps = {
   repo: ClosetRepo; credits: CreditRepo; now: () => Date; recipeGate: RecipeGate;
   /** The named garment cut out of a photo (SAM 3, lib/ai/garmentSegment.ts), or null; optional (owner, 2026-12-01). */
   segment?: (jpeg: Uint8Array, prompt: string) => Promise<Uint8Array | null>;
+  /** Shoes facing the front, drawn once from the cut-out (lib/ai/shoeFront.ts), or null; optional. */
+  shoeFront?: (cutout: Uint8Array) => Promise<Uint8Array | null>;
 };
 
 type Status = 200 | 400 | 402 | 404 | 409 | 503;
@@ -255,11 +262,34 @@ async function addPhoto(userId: string, b: Body, deps: ClosetDeps, category: 'cl
   const name = cleanName(b.name, category === 'accessory' ? 'Accessory' : 'New piece');
   const tags = filterTags(b.tags);
   // Inside the paid upload, so a refused upload never pays for a cut-out.
-  return withUpload(userId, deps, async () => insertUploaded(userId, deps.repo, {
-    userId, scanId: null, category, name, imagePath,
-    cutoutPath: await garmentCutout(userId, deps, imagePath, cutoutPath, closetPrompt(tags, typeof b.name === 'string' ? b.name : null)) ?? cutoutPath,
-    imageKind: 'photo', tags, sourceGarmentId: null, recipeId: null,
-  }));
+  return withUpload(userId, deps, async () => {
+    const finalCutout = await garmentCutout(userId, deps, imagePath, cutoutPath, closetPrompt(tags, typeof b.name === 'string' ? b.name : null)) ?? cutoutPath;
+    const isShoes = knownSlotFor(category, `${name} ${tags.join(' ')}`) === 'shoes';
+    return insertUploaded(userId, deps.repo, {
+      userId, scanId: null, category, name, imagePath, cutoutPath: finalCutout,
+      frontPath: isShoes ? await shoeFrontPath(userId, deps, finalCutout) : null,
+      imageKind: 'photo', tags, sourceGarmentId: null, recipeId: null,
+    });
+  });
+}
+
+/**
+ * Shoes facing the front for the WOS figure (owner, 2026-12-01): drawn once from the shoe's cut-out and stored next to
+ * it. Null on any failure; the figure then shows the photo as a mirrored pair.
+ */
+async function shoeFrontPath(userId: string, deps: ClosetDeps, cutoutPath: string): Promise<string | null> {
+  const { repo, shoeFront } = deps;
+  if (!shoeFront || !repo.download || !repo.upload) return null;
+  try {
+    const png = await shoeFront(await repo.download(cutoutPath));
+    if (!png) return null;
+    const path = `${userId}/${randomUUID()}-front.png`;
+    await repo.upload(path, png, 'image/png');
+    return path;
+  } catch (err) {
+    console.warn('closet: shoe front view failed', err);
+    return null;
+  }
 }
 
 async function fullScan(userId: string, b: Body, deps: ClosetDeps): Promise<ClosetResult> {
@@ -326,6 +356,7 @@ async function deleteGarment(userId: string, b: Body, deps: ClosetDeps): Promise
   const paths = new Set<string>();
   if (g.imagePath) paths.add(g.imagePath);
   if (g.cutoutPath && g.imageKind === 'photo') paths.add(g.cutoutPath);
+  if (g.frontPath) paths.add(g.frontPath);
 
   let clearScan = false;
   if (g.scanId) {
@@ -410,7 +441,7 @@ export async function loadCloset(
   ]);
   const sorted = [...rows].sort((a, b) =>
     a.status === b.status ? b.createdAt.localeCompare(a.createdAt) : a.status === 'active' ? -1 : 1);
-  const paths = [...new Set(sorted.map((g) => g.cutoutPath).filter((p): p is string => ownedPath(userId, p)))];
+  const paths = [...new Set(sorted.flatMap((g) => [g.cutoutPath, g.frontPath ?? null]).filter((p): p is string => ownedPath(userId, p)))];
   const urls = paths.length ? await repo.signedUrls(paths) : {};
   const out = (p: ReturnType<typeof peek>): AllowanceOut =>
     ({ remaining: p.remaining, nextCreditAt: p.nextCreditAt ? p.nextCreditAt.toISOString() : null });
@@ -421,6 +452,7 @@ export async function loadCloset(
         id: g.id, category: g.category, name: g.name ?? 'Untitled piece', imageKind: g.imageKind, tags: g.tags,
         status: g.status, isUpcycled: isUpcycledRow(g), scanId: g.scanId, recipeId: g.recipeId,
         createdAt: g.createdAt, imageUrl: g.cutoutPath ? urls[g.cutoutPath] ?? null : null,
+        frontUrl: g.frontPath ? urls[g.frontPath] ?? null : null,
         needsCutout: g.imageKind === 'photo' && !!g.imagePath && g.cutoutPath === g.imagePath,
       })),
       allowance: { uploads: out(peek(up.state, now, display(up.tier))), looks: out(peek(look.state, now, display(look.tier))) },
@@ -431,7 +463,7 @@ export async function loadCloset(
 // ------------------------------------------------------------------ Supabase
 
 const GARMENT_COLS =
-  'id, user_id, scan_id, category, name, image_path, cutout_path, image_kind, tags, status, source_garment_id, recipe_id, created_at';
+  'id, user_id, scan_id, category, name, image_path, cutout_path, image_kind, tags, status, source_garment_id, recipe_id, created_at, front_path';
 
 function toGarmentRow(r: Record<string, unknown>): GarmentRow {
   return {
@@ -441,6 +473,7 @@ function toGarmentRow(r: Record<string, unknown>): GarmentRow {
     imageKind: r.image_kind as GarmentRow['imageKind'], tags: (r.tags as string[] | null) ?? [],
     status: r.status as GarmentStatus, sourceGarmentId: (r.source_garment_id as string | null) ?? null,
     recipeId: (r.recipe_id as string | null) ?? null, createdAt: r.created_at as string,
+    frontPath: (r.front_path as string | null) ?? null,
   };
 }
 
@@ -490,7 +523,7 @@ export function supabaseClosetRepo(): ClosetRepo {
       const { data, error } = await db.from('garments').insert({
         user_id: g.userId, scan_id: g.scanId, category: g.category, name: g.name, image_path: g.imagePath,
         cutout_path: g.cutoutPath, image_kind: g.imageKind, tags: g.tags,
-        source_garment_id: g.sourceGarmentId, recipe_id: g.recipeId,
+        source_garment_id: g.sourceGarmentId, recipe_id: g.recipeId, front_path: g.frontPath ?? null,
       }).select('id').single();
       if (error) {
         if (isUniqueViolation(error)) throw new DuplicateGarmentError(error);
@@ -571,5 +604,6 @@ export function guideRecipeGate(): RecipeGate {
 }
 
 export function defaultClosetDeps(): ClosetDeps {
-  return { repo: supabaseClosetRepo(), credits: adminCreditRepo(), now: () => new Date(), recipeGate: guideRecipeGate(), segment: falSegmenter() };
+  return { repo: supabaseClosetRepo(), credits: adminCreditRepo(), now: () => new Date(), recipeGate: guideRecipeGate(), segment: falSegmenter(),
+    shoeFront: async (cutout) => (await (await import('@/lib/ai/shoeFront')).defaultShoeFront())?.(cutout) ?? null };
 }

@@ -203,6 +203,46 @@ describe('save_scan', () => {
 
 // Owner, 2026-12-01: a closet photo of the piece being worn kept the person. The server cuts the garment out by its
 // garment-type tag (else its name) and that becomes the piece's cut-out; any failure keeps the uploaded one.
+// Owner, 2026-12-01: "the shoe should face front all together". Adding shoes draws them once as a front-facing pair
+// for the WOS figure (front_path); the closet keeps the real photo. Anything else gets no front view.
+describe('accessory: shoes get a front view', () => {
+  const FRONT = new Uint8Array([4, 4]);
+  const setupFront = () => {
+    const w = world();
+    const upload = vi.fn(async () => {});
+    w.deps.repo = { ...w.deps.repo, upload, download: vi.fn(async () => new Uint8Array([9])) };
+    w.deps.shoeFront = vi.fn(async () => FRONT);
+    return { w, upload };
+  };
+
+  it('a shoe added as an accessory gets a front view stored next to it', async () => {
+    const { w, upload } = setupFront();
+    expect((await post(w, { action: 'accessory', imagePath: `${U}/s.jpg`, cutoutPath: `${U}/s.png`, name: 'Black sneakers', tags: ['sneakers'] })).status).toBe(200);
+    expect(w.deps.shoeFront).toHaveBeenCalledTimes(1);
+    const g = [...w.garments.values()][0];
+    expect(g.frontPath).toMatch(new RegExp(`^${U}/.+-front\\.png$`));
+    expect(upload).toHaveBeenCalledWith(g.frontPath, FRONT, 'image/png');
+  });
+
+  it('not for anything that is not shoes, and a failed drawing just leaves none', async () => {
+    const { w } = setupFront();
+    await post(w, { action: 'accessory', imagePath: `${U}/b.jpg`, cutoutPath: `${U}/b.png`, name: 'Tote', tags: ['bag'] });
+    expect(w.deps.shoeFront).not.toHaveBeenCalled();
+    const failed = setupFront();
+    failed.w.deps.shoeFront = vi.fn(async () => null);
+    await post(failed.w, { action: 'accessory', imagePath: `${U}/s.jpg`, cutoutPath: `${U}/s.png`, name: 'Boots', tags: ['boots'] });
+    expect([...failed.w.garments.values()][0].frontPath ?? null).toBeNull();
+  });
+
+  it('the listing gives the front view a signed url', async () => {
+    const w = world();
+    w.addGarment({ category: 'accessory', name: 'Black sneakers', tags: ['sneakers'], cutoutPath: `${U}/s.png`, frontPath: `${U}/s-front.png` });
+    const r = await loadCloset(U, w.deps);
+    const g = (r.body as { garments: { frontUrl?: string | null }[] }).garments[0];
+    expect(g.frontUrl).toBe(`https://signed/${U}/s-front.png`);
+  });
+});
+
 describe('quick_add: the garment cut out by name', () => {
   const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
   const PHOTO = new Uint8Array([9, 9, 9]);

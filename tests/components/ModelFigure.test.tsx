@@ -106,3 +106,14 @@ describe('ModelFigure: pairs', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 });
+
+// Owner, 2026-12-01: "the shoe should face front all together". Shoes drawn facing the front show that pair once.
+describe('ModelFigure: shoes facing the front', () => {
+  it('shows the front-facing pair once, unmirrored, in the shoes box', () => {
+    const { container } = render(<ModelFigure pieces={[{ id: 's', slot: 'shoes', name: 'Sneakers', imageUrl: 'https://img/side.png', frontUrl: 'https://img/front.png', concept: false }]} showDots={false} />);
+    const imgs = container.querySelectorAll('[data-piece="s"] img');
+    expect(imgs).toHaveLength(1);
+    expect(imgs[0].getAttribute('src')).toBe('https://img/front.png');
+    expect(container.querySelector('[data-mirrored="true"]')).toBeNull();
+  });
+});

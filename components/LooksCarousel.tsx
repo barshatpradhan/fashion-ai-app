@@ -190,6 +190,7 @@ export function LooksCarousel({ looks, garments, onSave }: Props) {
                   slot: slotFor(g?.category ?? 'clothing', `${g?.name ?? ''} ${(g?.tags ?? []).join(' ')}`),
                   name: g?.name ?? 'A piece from your closet',
                   imageUrl: g?.imageUrl ?? null,
+                  frontUrl: g?.frontUrl ?? null,
                   concept: g?.imageKind === 'concept',
                 };
               })}

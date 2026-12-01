@@ -5,7 +5,8 @@ import { PAIR_SLOTS, pairBoxes, toeSide } from '@/lib/domain/pairs';
 import { Badge } from './Badge';
 import m from './modelFigure.module.css';
 
-export type FigurePiece = { id: string; slot: Slot; name: string; imageUrl: string | null; concept: boolean };
+/** `frontUrl`: shoes drawn as a front-facing pair (owner, 2026-12-01), shown once instead of a mirrored pair. */
+export type FigurePiece = { id: string; slot: Slot; name: string; imageUrl: string | null; frontUrl?: string | null; concept: boolean };
 
 type Props = {
   pieces: FigurePiece[];
@@ -131,7 +132,9 @@ export function ModelFigure({ pieces, showDots, activeId, onDot, spinKey }: Prop
         <path className={m.limb} d="M138 196 L122 372 L104 372 L100 214 Z" />
       </svg>
       )}
-      {pieces.map((p) => (PAIR_SLOTS.has(p.slot)
+      {pieces.map((p) => (p.slot === 'shoes' && p.frontUrl
+        ? <PieceLayer key={p.id} piece={{ ...p, imageUrl: p.frontUrl }} box={layout[p.id]} />
+        : PAIR_SLOTS.has(p.slot)
         ? <PairLayers key={p.id} piece={p} box={layout[p.id]} />
         : <PieceLayer key={p.id} piece={p} box={layout[p.id]} />))}
       {showDots
