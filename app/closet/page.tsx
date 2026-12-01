@@ -6,6 +6,8 @@ import { UnsupportedImageError } from '@/lib/image/prepare';
 import { MESSAGES, messageForError } from '@/lib/ui/messages';
 import { filterGarments, noUploadsMessage, type AllowanceView, type ClosetFilter } from '@/lib/ui/closet';
 import { cutOutSavedPhoto, postCloset, removeUploaded, uploadPhoto } from '@/lib/ui/closetClient';
+import type { PickedPhoto } from '@/lib/image/garmentUpload';
+import { PhotoField } from '@/components/PhotoField';
 import type { ClosetGarment } from '@/lib/db/closet';
 import { ClosetRail } from '@/components/ClosetRail';
 import { ClosetRoom } from '@/components/ClosetRoom';
@@ -58,6 +60,10 @@ export default function ClosetPage() {
   /** Photo-only pieces being cut out now (ids), so each is tried once per visit. */
   const [cutting, setCutting] = useState<number>(0);
   const tried = useRef(new Set<string>());
+  const [photo, setPhoto] = useState<PickedPhoto | null>(null);
+  const [photoPending, setPhotoPending] = useState(false);
+  // A closed (or switched) form forgets its photo choice.
+  useEffect(() => { setPhoto(null); setPhotoPending(false); }, [mode]);
 
   const refresh = useCallback(async () => {
     await ensureSession();
@@ -103,8 +109,7 @@ export default function ClosetPage() {
     e.preventDefault();
     if (!mode) return;
     const form = new FormData(e.currentTarget);
-    const file = form.get('photo');
-    if (!(file instanceof File) || file.size === 0) {
+    if (!photo) {
       setError('Choose a photo first.');
       return;
     }
@@ -114,10 +119,10 @@ export default function ClosetPage() {
     setNotice(null);
     let uploaded: string[] = [];
     try {
-      const photo = await uploadPhoto(file, setStep);
-      uploaded = photo.paths;
+      const up = await uploadPhoto(photo, setStep);
+      uploaded = up.paths;
       setStep('Hanging it on the rail');
-      const r = await postCloset({ action: mode, imagePath: photo.imagePath, cutoutPath: photo.cutoutPath, name, tags });
+      const r = await postCloset({ action: mode, imagePath: up.imagePath, cutoutPath: up.cutoutPath, name, tags });
       if (r.status === 402) {
         await removeUploaded(uploaded);
         setError(noUploadsMessage(r.json.nextCreditAt));
@@ -126,6 +131,7 @@ export default function ClosetPage() {
         setError(messageForError(r.json.error));
       } else {
         setMode(null);
+        setPhoto(null);
         setNotice(mode === 'accessory' ? 'Accessory added to your rail.' : 'Added to your rail.');
         await refresh();
       }
@@ -225,12 +231,12 @@ export default function ClosetPage() {
         ) : (
           <form className={c.form} onSubmit={(e) => void onSubmit(e)} aria-labelledby="add-title">
             <h2 id="add-title" className={c.formTitle}>{FORM_COPY[mode].title}</h2>
-            <label className={c.field}>
-              Photo
-              <input className={`${c.input} ${c.fileInput}`} name="photo" type="file" required disabled={working}
-                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" />
-              <span className={c.fieldHint}>The piece only, no faces, please. Uses 1 upload.</span>
-            </label>
+            <div className={c.field}>
+              <span>Photo</span>
+              <PhotoField key={mode} id="closet-photo" label="Photo" className={`${c.input} ${c.fileInput}`} disabled={working}
+                onChange={setPhoto} onPending={setPhotoPending} onError={setError} />
+              <span className={c.fieldHint}>Wearing it in the photo? Tap just the piece, and only the piece is kept. Uses 1 upload.</span>
+            </div>
             <label className={c.field}>
               Name (optional)
               <input className={c.input} name="name" type="text" maxLength={60} placeholder={FORM_COPY[mode].namePlaceholder} disabled={working} />
@@ -241,7 +247,7 @@ export default function ClosetPage() {
               <span className={c.fieldHint}>Separate with commas. We keep words from our garment, fabric and style list.</span>
             </label>
             <div className={c.detailActions}>
-              <Button type="submit" loading={working}>Hang it on the rail</Button>
+              <Button type="submit" loading={working} disabled={!photo || photoPending}>Hang it on the rail</Button>
               <button type="button" className={ui.choice} onClick={() => setMode(null)} disabled={working}>Cancel</button>
             </div>
           </form>

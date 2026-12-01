@@ -51,6 +51,10 @@ describe('vision: fabric and fibre', () => {
     expect(s.properties.fabric_guess.properties.value.enum).toEqual([...FABRICS]);
   });
 
+  it('layered garments are read as the outer piece', () => {
+    expect(VISION_PROMPT).toContain('When garments are layered, describe only the outermost, most visible garment');
+  });
+
   it('the prompt explains fabric vs fibre and lists both vocabularies', () => {
     expect(VISION_PROMPT).toContain('fibre_guess');
     expect(VISION_PROMPT).toContain('fabric_seen_as');

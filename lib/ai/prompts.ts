@@ -18,6 +18,7 @@ Rules:
 - Do NOT make any claim about history, origin, culture, era, or brand. Do not mention stores or shopping.
 - "image_quality": "blurry" if the garment is too out of focus to see its details, "too_dark" if it is too dark or underexposed to see them, otherwise "clear". Judge the garment, not the background.
 - If no garment is visible, set "is_garment" to false.
+- When garments are layered, describe only the outermost, most visible garment (its type, fabric, fibre and colours), not what shows underneath it.
 - "tags": choose ONLY from this list, lowercase, written exactly as listed: ${[...NAMED_STYLES, ...GENERIC_TAGS].join(', ')}.
 - Fabric and fibre are two different things. "fabric_guess" is how the cloth is made (its weave, knit or finish: denim, chambray, jersey, corduroy …). "fibre_guess" is what it is made of (cotton, wool, polyester …). A photo rarely proves the fibre: give your best guess with an honest confidence.
 - "fabric_guess.value" and its "alternatives": choose ONLY from this list, lowercase, exactly as listed: ${FABRICS.join(', ')}.
