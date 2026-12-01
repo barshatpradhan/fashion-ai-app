@@ -33,6 +33,11 @@ export const FABRICS = [
   'ripstop', 'jacquard', 'brocade', 'damask', 'eyelet', 'crochet', 'felt', 'scuba', 'sherpa',
 ] as const satisfies readonly string[];
 
+/** Knitted fabrics: soft, stretchy and drapey alike, so recipes treat them as one family (owner's guide, 2026-12-01). */
+export const KNIT_FABRICS: readonly string[] = [
+  'jersey', 'knit', 'rib knit', 'cable knit', 'french terry', 'terry', 'fleece', 'scuba', 'velour', 'sherpa',
+] satisfies readonly (typeof FABRICS)[number][];
+
 /** Every fibre and fabric word: what a single stored "fabric" value could hold before the split. */
 export const MATERIALS: readonly string[] = [...FIBRES, ...FABRICS];
 
@@ -45,6 +50,15 @@ export const GARMENT_TYPES = [
 // houndstooth: a pattern tag only. It was a Named Style until 2026-11-30, when its history row was dropped
 // (no second independent source could be verified).
 export const PATTERNS = ['stripes', 'checks', 'plaid', 'floral', 'solid', 'polka-dot', 'graphic', 'animal-print', 'houndstooth'] as const;
+
+/**
+ * Patterns with their own sourced history row in history.csv (owner, 2026-12-01). Unlike a Named Style, a pattern is
+ * a plain tag the scan reads directly, so its history shows whenever the scan carries it.
+ */
+export const HISTORY_PATTERNS = ['polka-dot', 'floral', 'animal-print'] as const satisfies readonly (typeof PATTERNS)[number][];
+
+/** What a history row's named_style may be: a Named Style or one of the history patterns. */
+export const HISTORY_SUBJECTS: readonly string[] = [...NAMED_STYLES, ...HISTORY_PATTERNS];
 
 const FITS = ['oversized', 'slim', 'relaxed', 'cropped', 'fitted', 'wide-leg'] as const;
 

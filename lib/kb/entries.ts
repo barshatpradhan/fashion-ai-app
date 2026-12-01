@@ -36,6 +36,7 @@ function fromDetail(kind: KbKind, d: Detail | null): Partial<KbEntry> {
       return {
         garmentType: str(d.garment_type), parts: list(d.parts), construction: str(d.construction), recognise: str(d.recognise),
         remakesWell: str(d.remakes_well), commonFabrics: list(d.common_fabrics),
+        history: str(d.history), historySources: Array.isArray(d.history_sources) ? (d.history_sources as Source[]) : undefined,
       };
   }
 }

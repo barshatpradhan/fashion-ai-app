@@ -301,3 +301,12 @@
     animation: none;
   }
 }
+
+/* AI-written knowledge (components/AiKnowledge.tsx): set apart from the reviewed profiles above it. */
+.aiKnowledge {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px dashed var(--ice);
+}

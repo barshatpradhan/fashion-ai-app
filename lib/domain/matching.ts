@@ -1,6 +1,6 @@
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { KbEntry, Confirmed, MatchResult } from '@/lib/domain/types';
-import { GARMENT_TYPES } from '@/lib/domain/vocabulary';
+import { GARMENT_TYPES, FABRICS, KNIT_FABRICS, HISTORY_PATTERNS } from '@/lib/domain/vocabulary';
 
 export type { KbEntry, Confirmed, MatchResult };
 
@@ -12,6 +12,25 @@ const lc = (s: string) => s.toLowerCase();
 /** "T Shirt" / "t_shirt" -> "t-shirt": the vocabulary's spelling. */
 const asTag = (s: string) => lc(s).trim().replace(/[\s_]+/g, '-');
 const garmentTypes = new Set<string>(GARMENT_TYPES);
+const fabrics = new Set<string>(FABRICS);
+/** Knitted cloth stretches and drapes alike: a recipe written for one knit works on the others. */
+const KNITS = new Set(KNIT_FABRICS);
+const fabricFamily = (f: string) => (KNITS.has(f) ? 'knit' : f);
+
+/**
+ * Whether a recipe can be made from this garment. Its garment types (or, when it lists none, the garment types in
+ * its tags) must include the scanned type, and the fabrics it is written for (fabric tags, e.g. denim) must include
+ * the garment's fabric, knits counting as one family. A recipe that names neither fits anything it shares tags with.
+ */
+function fits(recipe: KbEntry, scanTypes: Set<string>, fabric: string): boolean {
+  const types = (recipe.garmentTypes?.length ? recipe.garmentTypes : recipe.tags).map(asTag).filter((t) => garmentTypes.has(t));
+  // A scan whose type is not in the vocabulary ("top") cannot be checked by type, so only its fabric decides.
+  if (types.length && scanTypes.size && !types.some((t) => scanTypes.has(t))) return false;
+  const needs = recipe.tags.map(lc).filter((t) => fabrics.has(t)).map(fabricFamily);
+  // Only a known fabric word decides: an old scan may hold a fibre ("cotton") here, which says nothing about weave.
+  if (needs.length && fabrics.has(lc(fabric)) && !needs.includes(fabricFamily(lc(fabric)))) return false;
+  return true;
+}
 
 /**
  * The reviewed garment-knowledge entry for the scanned type: the (corrected) garment type if it is a
@@ -62,8 +81,15 @@ export function matchEntries(v: VisionResult, c: Confirmed, entries: KbEntry[]):
   for (const r of rejected) qualifying.delete(r);
 
   const history = rank(reviewed.filter((e) => e.kind === 'history'), qualifying);
+  // A history pattern (polka dots, florals, animal print) is a tag the scan reads directly: its row shows when the
+  // scan carries it. Matched on the row's own subject only, so a Named Style row never matches through a tag.
+  const patterns = new Set(v.tags.map(lc).filter((t) => (HISTORY_PATTERNS as readonly string[]).includes(t)));
+  for (const e of reviewed) {
+    if (e.kind === 'history' && e.namedStyle && patterns.has(lc(e.namedStyle)) && !history.includes(e)) history.push(e);
+  }
   // Free Recipe (§6.6 rule 5): best-matching beginner from the FULL ranked list, else the best of any level.
-  const ranked = rank(reviewed.filter((e) => e.kind === 'redesign'), scanTags);
+  const scanTypes = new Set([asTag(garmentType), ...v.tags.map(asTag)].filter((t) => garmentTypes.has(t)));
+  const ranked = rank(reviewed.filter((e) => e.kind === 'redesign' && fits(e, scanTypes, fabric)), scanTags);
   const free = ranked.find((r) => r.difficulty === 'beginner') ?? ranked[0];
   const recipes = ranked.slice(0, MAX_RECIPES);
   // A beginner ranked below the cap is swapped in as the last shown Recipe so the free one is always shown.

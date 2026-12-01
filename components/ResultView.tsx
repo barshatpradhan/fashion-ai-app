@@ -7,11 +7,13 @@ import { isLockedRecipe, type PublicMatch } from '@/lib/domain/redact';
 import { messageForError } from '@/lib/ui/messages';
 import {
   fabricChoices, featureLabels, firstSentence, humanize, safeUrl, splitRecipes, verifiedHistory,
-  legacyMaterial, materialLine, compositionText, materialNotes, FIBRE_SURE_THRESHOLD,
+  legacyMaterial, materialLine, compositionText, materialNotes, profileHistory, FIBRE_SURE_THRESHOLD,
 } from '@/lib/ui/result';
 import type { Material } from '@/lib/domain/material';
 import { CareLabelButton } from './CareLabelButton';
 import { MaterialProfile } from './MaterialProfile';
+import { AiKnowledge, type KnowledgeAsk } from './AiKnowledge';
+import { FABRICS, FIBRES, GARMENT_TYPES } from '@/lib/domain/vocabulary';
 import { HeroGarment } from './HeroGarment';
 import { Swatches } from './Swatches';
 import { FabricConfirm } from './FabricConfirm';
@@ -130,8 +132,31 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
   }
 
   const history = verifiedHistory(match.history);
+  // The garment type's own sourced history, and whether a fabric or fibre profile below shows one: either fills the
+  // History section, so a plain piece with no Named Style no longer reads "no verified history" (owner, 2026-12-01).
+  const garmentHistory = match.garmentNote ? profileHistory(match.garmentNote) : null;
   const { free, others } = splitRecipes(match.recipes, match.freeRecipeId);
   const profiles = materialNotes(match.fabricNotes, material);
+  // What the knowledge base lacks, asked of the AI fallback (owner, 2026-12-01): the whole profile when there is no
+  // reviewed entry, only the history when the entry has none. Vocabulary words only.
+  const asks: KnowledgeAsk[] = [];
+  const typeWord = garmentType.trim().toLowerCase().replace(/[\s_]+/g, '-');
+  if ((GARMENT_TYPES as readonly string[]).includes(typeWord) && !garmentHistory) {
+    asks.push({ kind: 'garment', word: typeWord, historyOnly: Boolean(match.garmentNote) });
+  }
+  for (const [kind, word, profile, list] of [
+    ['fabric', material.seenAs ? null : material.fabric, profiles.fabric, FABRICS],
+    ['fibre', material.fibre, profiles.fibre, FIBRES],
+  ] as const) {
+    const w = word?.trim().toLowerCase();
+    if (!w || !(list as readonly string[]).includes(w)) continue;
+    if (!profile) asks.push({ kind, word: w, historyOnly: false });
+    else if (!profileHistory(profile)) asks.push({ kind, word: w, historyOnly: true });
+  }
+  const materialHistory = Boolean(
+    (profiles.fabric && material.fabric && !material.seenAs && profileHistory(profiles.fabric)) ||
+    (profiles.fibre && material.fibre && profileHistory(profiles.fibre)),
+  );
   const garmentName = humanize(garmentType);
   const fibreConfidence = vision.fibre_guess?.confidence ?? vision.fabric_guess.confidence;
   // Not after a label read: the label was the check, even when it named no fibre on the list.
@@ -204,11 +229,14 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
 
       <section aria-labelledby="history-title">
         <h2 id="history-title" className={ui.sectionTitle}>History</h2>
-        {history.length ? (
+        {history.length || garmentHistory ? (
           <div className={ui.grid}>
             {history.map((h) => <HistoryCard key={h.id} entry={h} />)}
+            {garmentHistory && match.garmentNote ? (
+              <HistoryCard entry={{ title: `The ${garmentName.toLowerCase()}`, body: garmentHistory.text, sources: garmentHistory.sources }} />
+            ) : null}
           </div>
-        ) : (
+        ) : materialHistory ? null : (
           <p className={ui.empty}>No verified history for this piece yet.</p>
         )}
         {match.garmentNote?.construction ? (
@@ -220,6 +248,7 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
         ) : null}
         {profiles.fabric && material.fabric ? <MaterialProfile entry={profiles.fabric} name={material.fabric} hideHistory={!!material.seenAs} /> : null}
         {profiles.fibre && material.fibre ? <MaterialProfile entry={profiles.fibre} name={material.fibre} /> : null}
+        <AiKnowledge subjects={asks} />
       </section>
       </div>
       </div>
@@ -246,7 +275,8 @@ export function ResultView({ result, heroSrc, isCutout, source }: Props) {
   );
 }
 
-function HistoryCard({ entry }: { entry: KbEntry }) {
+/** A history card: a Named Style row, or a garment type's own history (title, text and the sources it shows). */
+function HistoryCard({ entry }: { entry: { title: string; body: string; sources?: { citation: string; url: string }[] } }) {
   const sources = (entry.sources ?? []).flatMap((src) => {
     const url = safeUrl(src.url);
     return url ? [{ ...src, url }] : [];

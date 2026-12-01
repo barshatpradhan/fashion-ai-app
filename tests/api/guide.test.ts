@@ -64,6 +64,27 @@ describe('runGuide', () => {
     expect((without.deps.write as ReturnType<typeof vi.fn>).mock.calls[0][3]).toBeNull();
   });
 
+  // Owner's guide (2026-12-01): the guide's story said "No verified history" for a plain piece. The garment type's
+  // sourced history (two sites) now joins the history list, after any Named Style entries.
+  it('adds the garment type sourced history to the history list (never one with a single source site)', async () => {
+    const two = [
+      { citation: 'V&A', url: 'https://www.vam.ac.uk/articles/a-brief-history-of-mens-underwear', accessed: '2026-12-01' },
+      { citation: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/Shirt', accessed: '2026-12-01' },
+    ];
+    const shirt: KbEntry = { ...kb('g-shirt', 'garment', ['shirt']), title: 'Shirt', garmentType: 'shirt', parts: ['collar'], construction: 'C',
+      history: 'Long an undergarment.', historySources: two };
+    const withHistory = setup();
+    (withHistory.repo.loadReviewedEntries as ReturnType<typeof vi.fn>).mockResolvedValue([...ENTRIES, shirt]);
+    const body = (await free(withHistory.deps)).body as { history: KbEntry[] };
+    expect(body.history.map((h) => h.id)).toEqual(['h-1', 'h-2', 'g-shirt']);
+    expect(body.history[2]).toMatchObject({ title: 'The shirt', body: 'Long an undergarment.', sources: [{ citation: 'V&A' }, { citation: 'Wikipedia' }] });
+
+    const oneSite = { ...shirt, historySources: [two[1], { ...two[1], url: 'https://en.wikipedia.org/wiki/Blouse' }] };
+    const without = setup();
+    (without.repo.loadReviewedEntries as ReturnType<typeof vi.fn>).mockResolvedValue([...ENTRIES, oneSite]);
+    expect(((await free(without.deps)).body as { history: KbEntry[] }).history.map((h) => h.id)).toEqual(['h-1', 'h-2']);
+  });
+
   it('free user gets 200 for the free recipe and 402 for another', async () => {
     const { deps } = setup();
     expect((await runGuide(U, { scanId: SID, recipeId: 'r-free' }, deps)).status).toBe(200);

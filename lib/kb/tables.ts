@@ -6,13 +6,14 @@
  * Lists in CSV cells are `|`-separated. Every row is imported as a draft; only `kb:review` publishes it.
  */
 import { parse } from 'csv-parse/sync';
-import { NAMED_STYLES, GENERIC_TAGS, MATERIALS, GARMENT_TYPES, FIBRES, FABRICS } from '@/lib/domain/vocabulary';
+import { NAMED_STYLES, GENERIC_TAGS, MATERIALS, GARMENT_TYPES, FIBRES, FABRICS, HISTORY_SUBJECTS } from '@/lib/domain/vocabulary';
 import type { KbKind } from '@/lib/domain/types';
 
 export const RESULT_MAX = 400;
 export const DIFFICULTIES = ['beginner', 'intermediate', 'advanced'] as const;
 
-const named = new Set<string>(NAMED_STYLES);
+/** A history row belongs to a Named Style or a history pattern (polka-dot, floral, animal-print). */
+const named = new Set<string>(HISTORY_SUBJECTS);
 const vocab = new Set<string>([...NAMED_STYLES, ...GENERIC_TAGS]);
 const fabrics = new Set<string>(MATERIALS);
 const fibreSet = new Set<string>(FIBRES);
@@ -102,6 +103,7 @@ const recipes: TableDef = {
     if (!(DIFFICULTIES as readonly string[]).includes(row.difficulty)) errors.push(`difficulty must be one of ${DIFFICULTIES.join('|')}`);
     if (splitList(row.steps).length === 0) errors.push('steps must not be empty');
     if ((row.result ?? '').trim().length > RESULT_MAX) errors.push(`result must be ${RESULT_MAX} characters or fewer`);
+    if (splitList(row.garment_types).length === 0) errors.push('garment_types must list the garments it is made from');
     errors.push(...notIn(splitList(row.garment_types), garmentTypes, 'garment type'));
     return errors;
   },
@@ -144,6 +146,26 @@ const history: TableDef = {
   },
 };
 
+/** An optional sourced history (fabric and garment profiles): sources need history and history needs sources. */
+function profileHistoryErrors(row: CsvRow): string[] {
+  const errors: string[] = [];
+  const history = (row.history ?? '').trim();
+  const rawSources = (row.history_sources ?? '').trim();
+  if (rawSources) {
+    const parsed = parseSources(rawSources);
+    if ('error' in parsed) errors.push(`history_sources: ${parsed.error}`);
+    else if (!history) errors.push('history_sources given without history');
+  }
+  if (history && !rawSources) errors.push('history needs history_sources');
+  return errors;
+}
+
+/** Always both keys (null when empty): kb_import compares whole rows, so an unchanged reviewed row keeps its review. */
+function profileHistoryDetail(row: CsvRow): { history: string | null; history_sources: Source[] | null } {
+  const parsed = parseSources(row.history_sources ?? '');
+  return { history: text(row.history), history_sources: 'sources' in parsed && parsed.sources.length ? parsed.sources : null };
+}
+
 // ------------------------------------------------------------------ fabrics
 const fabricsTable: TableDef = {
   kind: 'fabric', table: 'kb_fabrics', file: 'fabrics.csv', uniqueBy: 'fabric',
@@ -161,21 +183,12 @@ const fabricsTable: TableDef = {
     if (kind && !(MATERIAL_KINDS as readonly string[]).includes(kind)) errors.push(`material_kind must be one of ${MATERIAL_KINDS.join('|')}`);
     else if (kind === 'fabric' && fabrics.has(word) && !fabricSet.has(word)) errors.push(`"${word}" is a fibre, not one of FABRICS`);
     else if (kind === 'fibre' && fabrics.has(word) && !fibreSet.has(word)) errors.push(`"${word}" is a fabric, not one of FIBRES`);
-    const history = (row.history ?? '').trim();
-    const rawSources = (row.history_sources ?? '').trim();
-    if (rawSources) {
-      const parsed = parseSources(rawSources);
-      if ('error' in parsed) errors.push(`history_sources: ${parsed.error}`);
-      else if (!history) errors.push('history_sources given without history');
-    }
-    if (history && !rawSources) errors.push('history needs history_sources');
+    errors.push(...profileHistoryErrors(row));
     return errors;
   },
   toPayload(row, position) {
     const word = row.fabric.trim();
     const kind = (row.material_kind ?? '').trim() || (fibreSet.has(word) ? 'fibre' : 'fabric');
-    const parsed = parseSources(row.history_sources ?? '');
-    const sources = 'sources' in parsed && parsed.sources.length ? parsed.sources : null;
     return {
       slug: row.id.trim(), kind: 'fabric', title: row.title.trim(), tags: splitList(row.tags), position,
       // Every column is always sent (null when empty): kb_import compares whole rows, so an unchanged
@@ -183,7 +196,7 @@ const fabricsTable: TableDef = {
       detail: {
         fabric: word, material_kind: kind, body: bodyOf(row.body), made: text(row.made), recognise: text(row.recognise),
         care: text(row.care), sewing_tips: text(row.sewing_tips), cutting_tips: text(row.cutting_tips),
-        history: text(row.history), history_sources: sources,
+        ...profileHistoryDetail(row),
       },
     };
   },
@@ -192,7 +205,9 @@ const fabricsTable: TableDef = {
 // ------------------------------------------------------------------ garments
 const garments: TableDef = {
   kind: 'garment', table: 'kb_garments', file: 'garments.csv', uniqueBy: 'garment_type',
-  columns: ['id', 'title', 'garment_type', 'tags', 'body', 'parts', 'construction', 'recognise', 'remakes_well', 'common_fabrics'],
+  // History is optional, sourced like a fabric profile's (owner's guide, 2026-12-01; migration 0016).
+  columns: ['id', 'title', 'garment_type', 'tags', 'body', 'parts', 'construction', 'recognise', 'remakes_well', 'common_fabrics',
+    'history', 'history_sources'],
   validate(row) {
     const tags = splitList(row.tags);
     const errors = common(row, 'garment', tags);
@@ -202,6 +217,7 @@ const garments: TableDef = {
     if (splitList(row.parts).length === 0) errors.push('parts must not be empty');
     if (!row.construction.trim()) errors.push('construction is required');
     errors.push(...notIn(splitList(row.common_fabrics), fabrics, 'common fabric'));
+    errors.push(...profileHistoryErrors(row));
     return errors;
   },
   toPayload(row, position) {
@@ -210,7 +226,7 @@ const garments: TableDef = {
       detail: {
         garment_type: row.garment_type.trim(), body: bodyOf(row.body), parts: splitList(row.parts),
         construction: text(row.construction), recognise: text(row.recognise), remakes_well: text(row.remakes_well),
-        common_fabrics: splitList(row.common_fabrics),
+        common_fabrics: splitList(row.common_fabrics), ...profileHistoryDetail(row),
       },
     };
   },

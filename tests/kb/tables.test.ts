@@ -10,7 +10,7 @@ const SRC2 = JSON.stringify([
   { citation: 'Encyclopedia B', url: 'https://encyclopedia.example/b', accessed: '2026-11-30' },
 ]);
 const blank = (kind: KbEntry['kind']) => Object.fromEntries(tableFor(kind).columns.map((c) => [c, ''])) as CsvRow;
-const recipe = (o: Partial<CsvRow> = {}): CsvRow => ({ ...blank('redesign'), id: 'r-1', title: 'Crop it', body: 'B', tags: 'shirt|cotton', difficulty: 'beginner', steps: 'Cut|Hem', result: 'A cropped shirt.', ...o });
+const recipe = (o: Partial<CsvRow> = {}): CsvRow => ({ ...blank('redesign'), id: 'r-1', title: 'Crop it', body: 'B', tags: 'shirt|cotton', difficulty: 'beginner', steps: 'Cut|Hem', result: 'A cropped shirt.', garment_types: 'shirt', ...o });
 const hist = (o: Partial<CsvRow> = {}): CsvRow => ({ ...blank('history'), id: 'h-1', title: 'Seersucker', named_style: 'seersucker', body: 'H', sources: SRC2, ...o });
 const fab = (o: Partial<CsvRow> = {}): CsvRow => ({ ...blank('fabric'), id: 'f-1', title: 'Linen', fabric: 'linen', tags: 'linen|shirt', body: 'F', ...o });
 const gar = (o: Partial<CsvRow> = {}): CsvRow => ({ ...blank('garment'), id: 'g-1', title: 'Shirt', garment_type: 'shirt', tags: 'shirt', parts: 'collar|cuffs', construction: 'C', ...o });
@@ -31,6 +31,10 @@ describe('recipes.csv', () => {
     expect(v('redesign', recipe({ garment_types: 'shirt|kaftan' }))).toMatch(/kaftan/);
   });
   it('limits the result line', () => expect(v('redesign', recipe({ result: 'x'.repeat(401) }))).toMatch(/400/));
+  // A recipe with no garment types was offered for any garment sharing a tag (a T-shirt tote for a jumpsuit).
+  it('needs the garment types it can be made from', () => {
+    expect(v('redesign', recipe({ garment_types: '' }))).toMatch(/garment_types/);
+  });
 });
 
 describe('history.csv', () => {
@@ -83,7 +87,7 @@ describe('payloads', () => {
       redesign: ['body', 'difficulty', 'time_estimate', 'tools', 'steps', 'result', 'garment_types', 'skills'],
       history: ['named_style', 'body', 'era', 'sources'],
       fabric: ['fabric', 'material_kind', 'body', 'made', 'recognise', 'care', 'sewing_tips', 'cutting_tips', 'history', 'history_sources'],
-      garment: ['garment_type', 'body', 'parts', 'construction', 'recognise', 'remakes_well', 'common_fabrics'],
+      garment: ['garment_type', 'body', 'parts', 'construction', 'recognise', 'remakes_well', 'common_fabrics', 'history', 'history_sources'],
     };
     for (const p of toPayloads(files({ redesign: [recipe()], history: [hist()], fabric: [fab()], garment: [gar()] }))) {
       expect(Object.keys(p.detail).sort(), p.kind).toEqual([...cols[p.kind]].sort());
@@ -188,5 +192,42 @@ describe('fabric and fibre profiles', () => {
     const e = payloadToEntry(toPayloads(files({ fabric: [denim({ history: 'H', history_sources: SRC2 })] }))[0], 'reviewed');
     expect(e).toMatchObject({ fabric: 'denim', materialKind: 'fabric', made: 'A twill.', recognise: 'Diagonal ribs.', history: 'H' });
     expect(e.historySources).toHaveLength(2);
+  });
+});
+
+// Owner's guide (2026-12-01): a plain jersey jumpsuit showed "No verified history". Garment types now carry an
+// optional sourced history, held to the same rule as fabric profiles.
+describe('garment history', () => {
+  const ONE = JSON.stringify([{ citation: 'Wiki', url: 'https://en.wikipedia.org/wiki/Jumpsuit', accessed: '2026-12-01' }]);
+  const entry = (row: CsvRow) => payloadToEntry(toPayloads(files({ garment: [row] }))[0], 'draft');
+
+  it('history is optional; when given it needs sources, and sources need history', () => {
+    expect(v('garment', gar({ history: 'H', history_sources: SRC2 }))).toBe('');
+    expect(v('garment', gar({ history: 'H' }))).toMatch(/history needs history_sources/);
+    expect(v('garment', gar({ history_sources: SRC2 }))).toMatch(/without history/);
+  });
+
+  it('is carried to the entry, and always sent (null when blank) so an unchanged row keeps its review', () => {
+    expect(entry(gar({ history: 'H', history_sources: SRC2 }))).toMatchObject({ history: 'H', historySources: JSON.parse(SRC2) });
+    const blank = toPayloads(files({ garment: [gar()] }))[0].detail;
+    expect(blank).toHaveProperty('history', null);
+    expect(blank).toHaveProperty('history_sources', null);
+  });
+
+  it('publishing needs two independent sites', () => {
+    expect(reviewBlocker(entry(gar({ history: 'H', history_sources: SRC2 })))).toBeNull();
+    expect(reviewBlocker(entry(gar({ history: 'H', history_sources: ONE })))).toMatch(/two independent sources/);
+  });
+});
+
+describe('history.csv: pattern rows', () => {
+  it('named_style may be one of the history patterns (polka-dot, floral, animal-print), not any generic tag', () => {
+    expect(v('history', hist({ named_style: 'polka-dot' }))).toBe('');
+    expect(v('history', hist({ named_style: 'floral' }))).toBe('');
+    expect(v('history', hist({ named_style: 'solid' }))).toMatch(/Named Style/);
+  });
+  it('a pattern row can be published with two sources', () => {
+    const e = payloadToEntry(toPayloads(files({ history: [hist({ named_style: 'animal-print' })] }))[0], 'draft');
+    expect(reviewBlocker(e)).toBeNull();
   });
 });

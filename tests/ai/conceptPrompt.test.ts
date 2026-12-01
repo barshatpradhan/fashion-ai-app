@@ -76,3 +76,42 @@ describe('needsHighFidelity (pay for detail only when there is detail to keep)',
     expect(needsHighFidelity({ ...nyTee, parts: { sleeves: 'long sleeves' }, pattern: 'solid', tags: ['sweater', 'wool'] })).toBe(false);
   });
 });
+
+// Owner's guide (2026-12-01): a jersey jumpsuit's Concept came back as a stiff denim-look vest. A remake is made
+// only from the garment's own cloth, so the brief names what it started as, keeps the fabric's drape, and forbids
+// anything bigger, longer or fuller than the original.
+describe('conceptPrompt: a remake uses only the garment\'s own fabric', () => {
+  const jumpsuit: VisionResult = {
+    ...nyTee, garment_type: 'jumpsuit', parts: { neckline: 'halter neck' }, pattern: 'solid',
+    colors: [{ name: 'burgundy', hex: '5A0F1E' }], fabric_guess: { value: 'jersey', confidence: 0.8, alternatives: [] },
+    tags: ['jumpsuit', 'jersey', 'sleeveless'],
+  };
+  const crop: KbEntry = {
+    id: 'r-crop', kind: 'redesign', title: 'Jumpsuit to top and trousers', status: 'reviewed', tags: ['jumpsuit'],
+    body: 'Cut at the waist.', result: 'Two pieces: a halter top and wide trousers, each with a new waist hem.',
+  };
+  const p = conceptPrompt(jumpsuit, crop, { withPhoto: true });
+
+  it('names what the piece started as', () => {
+    expect(p).toMatch(/from this jersey jumpsuit/i);
+  });
+
+  // Owner, 2026-12-01: "most of the part should be [the same fabric], not all of the part".
+  it('keeps the piece mostly its own fabric: small additions only, never bigger, longer or fuller', () => {
+    expect(p).toMatch(/mostly the fabric already in this jumpsuit/i);
+    expect(p).toMatch(/small (patch|additions?)/i);
+    expect(p).toMatch(/never longer, wider, fuller or bigger/i);
+    expect(p).not.toMatch(/only the fabric already/i);
+  });
+
+  it('keeps how the fabric hangs, so a soft knit is not turned stiff and structured', () => {
+    expect(p).toMatch(/keep how the jersey hangs and drapes/i);
+    expect(p).toMatch(/no stiff structure/i);
+  });
+
+  it('a woven fabric is told to keep its own body rather than told it stretches', () => {
+    const denim = conceptPrompt({ ...jumpsuit, fabric_guess: { value: 'denim', confidence: 0.8, alternatives: [] } }, crop, { withPhoto: false });
+    expect(denim).toMatch(/keep how the denim hangs and drapes/i);
+    expect(denim).not.toMatch(/stretch/i);
+  });
+});

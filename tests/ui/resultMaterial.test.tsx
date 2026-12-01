@@ -128,7 +128,7 @@ describe('ResultView: reading the care label', () => {
     pick();
     await waitFor(() => expect(screen.getByText('from the care label')).toBeTruthy());
     expect(line()).toContain('Denim · Linen');
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = fetchMock.mock.calls.find((c) => (c as unknown as [string, RequestInit?])[1]?.body) as unknown as [string, RequestInit];
     expect(url).toBe('/api/care-label');
     expect(JSON.parse(init.body as string)).toEqual({ scanId: 'scan-1', image: '/9j/' });
   });

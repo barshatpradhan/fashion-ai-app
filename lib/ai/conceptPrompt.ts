@@ -1,5 +1,6 @@
 import type { VisionResult } from '@/lib/ai/visionSchema';
 import type { KbEntry } from '@/lib/domain/types';
+import { KNIT_FABRICS } from '@/lib/domain/vocabulary';
 
 /**
  * The Concept-image brief, built only from data already stored (the scan's reading and the recipe's
@@ -23,6 +24,8 @@ export function needsHighFidelity(v: VisionResult): boolean {
   return printDetails(v).length > 0 || v.tags.some((t) => DETAIL_TAGS.has(t)) || v.named_styles.length > 0;
 }
 
+const isKnit = (fabric: string) => KNIT_FABRICS.includes(fabric.trim().toLowerCase());
+
 const colourList = (v: VisionResult) =>
   v.colors.map((c) => (c.hex ? `${c.name} (#${c.hex.replace(/^#/, '').toUpperCase()})` : c.name)).join(', ');
 
@@ -32,11 +35,19 @@ export function conceptPrompt(v: VisionResult, recipe: KbEntry, opts: { withPhot
   const colours = colourList(v);
   const details = printDetails(v);
 
+  const type = v.garment_type || 'garment';
   const lines = [
     opts.withPhoto
       ? `Edit the garment in the photo to show it after this redesign: ${finished}`
-      : `A ${fabric} ${v.garment_type} after this redesign: ${finished}`,
+      : `A ${fabric} ${type} after this redesign: ${finished}`,
     `Keep it recognisably the same piece: the same ${fabric}${colours ? `, the same colours (${colours})` : ''} and the same fabric texture.`,
+    // A remake is mostly the cloth it started with (owner, 2026-12-01: "most of the part, not all of the part").
+    `It is remade from this ${fabric} ${type} and stays mostly the fabric already in this ${type}: it may be cut, ` +
+      'shortened, cropped, taken in, split or re-shaped, but is never longer, wider, fuller or bigger than the original. ' +
+      'Only small additions the redesign names (a patch, binding, trim or a narrow insert) may be another fabric.',
+    isKnit(fabric)
+      ? `Keep how the ${fabric} hangs and drapes: a soft, stretchy knit, so no stiff structure, sharp tailoring, collars or button plackets it does not already have.`
+      : `Keep how the ${fabric} hangs and drapes: its own weight and body, no stiffer and no softer than it is.`,
   ];
   if (details.length) {
     lines.push(

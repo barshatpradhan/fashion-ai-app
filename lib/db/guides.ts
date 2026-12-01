@@ -5,6 +5,7 @@ import { getEnvFor } from '@/lib/env';
 import { SCAN_ERRORS, hasFullRecipeAccess } from '@/lib/db/scans';
 import { loadScanState, supabaseCorrectionRepo, type CorrectionRepo } from '@/lib/db/corrections';
 import { matchEntries } from '@/lib/domain/matching';
+import { humanize, profileHistory } from '@/lib/ui/result';
 import { writeGuide } from '@/lib/ai/writer';
 import { generateConceptImage } from '@/lib/ai/imageGen';
 import { withGuard } from '@/lib/ai/guard';
@@ -135,11 +136,17 @@ export async function runGuide(userId: string, input: unknown, deps: GuideDeps):
   // The sources section and Story card always get the full verified (reviewed, tag-matched) history; the
   // writer's historyRefs only highlight which entries the guide drew on.
   const refs = new Set(body.historyRefs ?? []);
+  // The garment type's own sourced history joins the list (owner, 2026-12-01), so a plain piece has a story too.
+  const garmentHistory = r.garment ? profileHistory(r.garment) : null;
+  const history: KbEntry[] = garmentHistory && r.garment
+    ? [...r.history, { ...r.garment, kind: 'history', title: `The ${humanize(r.garmentType).toLowerCase()}`, body: garmentHistory.text,
+      sources: r.garment.historySources }]
+    : r.history;
   return {
     status: 200,
     body: {
       steps: stripUrls(body.steps), tools: stripUrls(body.tools ?? []),
-      history: r.history, historyRefs: r.history.filter((h) => refs.has(h.id)).map((h) => h.id), outdated: false,
+      history, historyRefs: r.history.filter((h) => refs.has(h.id)).map((h) => h.id), outdated: false,
       story: { garmentType: r.garmentType, fabric: r.fabric, recipeTitle: r.recipe.title, difficulty: r.recipe.difficulty ?? null },
     },
   };

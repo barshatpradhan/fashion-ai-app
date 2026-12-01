@@ -128,3 +128,74 @@ describe('matchEntries: fabric and fibre tags', () => {
     expect(matchEntries(vision(), none, [cottonNote]).fabricNotes).toEqual([cottonNote]);
   });
 });
+
+// Regression (owner's guide, 2026-12-01): a jersey halter jumpsuit was offered "No-sew T-shirt tote" (shared tag
+// "jersey") and "Denim jacket to vest" (shared tag "sleeveless"), and its Concept came back as a denim vest. A recipe
+// now has to fit the garment it is shown for: its garment type, and the fabric it is written for.
+describe('matchEntries: a recipe must fit the garment', () => {
+  const jumpsuit = vision({
+    garment_type: 'jumpsuit', fabric_guess: { value: 'jersey', confidence: 0.8, alternatives: [] },
+    pattern: 'solid', tags: ['jumpsuit', 'jersey', 'sleeveless'],
+  });
+  const tote = entry({ id: 'tote', difficulty: 'beginner', tags: ['t-shirt', 'cotton', 'jersey', 'bag'] });
+  const denimVest = entry({ id: 'denim-vest', tags: ['jacket', 'denim', 'vest', 'sleeveless'] });
+  const jumpsuitCrop = entry({ id: 'jumpsuit-crop', tags: ['jumpsuit', 'sleeveless'], garmentTypes: ['jumpsuit'] });
+
+  it('only recipes for the scanned garment type are offered', () => {
+    expect(matchEntries(jumpsuit, none, [tote, denimVest, jumpsuitCrop]).recipes.map((r) => r.id)).toEqual(['jumpsuit-crop']);
+  });
+
+  it('a recipe without garment_types falls back to the garment types in its tags', () => {
+    const tshirt = vision({ garment_type: 't-shirt', fabric_guess: { value: 'jersey', confidence: 0.8, alternatives: [] }, tags: ['t-shirt'] });
+    expect(matchEntries(tshirt, none, [tote, denimVest]).recipes.map((r) => r.id)).toEqual(['tote']);
+  });
+
+  it('a recipe written for a fabric needs that fabric (a denim recipe is not offered for a twill jacket)', () => {
+    const twillJacket = vision({ garment_type: 'jacket', fabric_guess: { value: 'twill', confidence: 0.8, alternatives: [] }, tags: ['jacket', 'sleeveless'] });
+    expect(matchEntries(twillJacket, none, [denimVest]).recipes).toEqual([]);
+    const denimJacket = vision({ garment_type: 'jacket', fabric_guess: { value: 'denim', confidence: 0.8, alternatives: [] }, tags: ['jacket'] });
+    expect(matchEntries(denimJacket, none, [denimVest]).recipes.map((r) => r.id)).toEqual(['denim-vest']);
+  });
+
+  it('knits count as one family: a jersey recipe fits a rib-knit piece', () => {
+    const ribTee = vision({ garment_type: 't-shirt', fabric_guess: { value: 'rib knit', confidence: 0.8, alternatives: [] }, tags: ['t-shirt'] });
+    expect(matchEntries(ribTee, none, [tote]).recipes.map((r) => r.id)).toEqual(['tote']);
+  });
+
+  it('the fabric the user confirmed decides, not the first guess', () => {
+    const guessedDenim = vision({ garment_type: 'jacket', fabric_guess: { value: 'denim', confidence: 0.6, alternatives: [] }, tags: ['jacket'] });
+    expect(matchEntries(guessedDenim, { namedStyles: [], fabric: 'twill' }, [denimVest]).recipes).toEqual([]);
+  });
+
+  it('a recipe that names no garment type or fabric still ranks by shared tags', () => {
+    const anyTop = entry({ id: 'any', tags: ['sleeveless'] });
+    expect(matchEntries(jumpsuit, none, [anyTop]).recipes.map((r) => r.id)).toEqual(['any']);
+  });
+
+  it('an old scan holding a fibre in its fabric word keeps its fabric recipes (a fibre says nothing about weave)', () => {
+    const oldScan = vision({ garment_type: 'jacket', fabric_guess: { value: 'cotton', confidence: 0.8, alternatives: [] }, tags: ['jacket'] });
+    expect(matchEntries(oldScan, none, [denimVest]).recipes.map((r) => r.id)).toEqual(['denim-vest']);
+  });
+
+  it('a garment type outside the vocabulary ("top") is not filtered by type, only by fabric', () => {
+    const top = vision({ garment_type: 'top', tags: ['stripes'] });
+    const knotted = entry({ id: 'knotted', tags: ['shirt', 'stripes'], garmentTypes: ['shirt'] });
+    expect(matchEntries(top, none, [knotted]).recipes.map((r) => r.id)).toEqual(['knotted']);
+  });
+});
+
+// Owner, 2026-12-01: polka dots, florals and animal print get a sourced history too. They are plain pattern tags, not
+// Named Styles: their history shows when the scan sees the pattern (a history row whose named_style is a pattern).
+describe('matchEntries: pattern history', () => {
+  const dots = entry({ id: 'h-dots', kind: 'history', tags: ['polka-dot'], namedStyle: 'polka-dot' });
+  it('shows when the scan carries the pattern tag', () => {
+    expect(matchEntries(vision({ tags: ['polka-dot'] }), none, [dots]).history.map((h) => h.id)).toEqual(['h-dots']);
+  });
+  it('not without it', () => {
+    expect(matchEntries(vision({ tags: ['stripes'] }), none, [dots]).history).toEqual([]);
+  });
+  it('a Named Style row still never matches through a generic tag', () => {
+    const breton = entry({ id: 'h-breton', kind: 'history', tags: ['breton-stripe'], namedStyle: 'breton-stripe' });
+    expect(matchEntries(vision({ tags: ['stripes'] }), none, [breton]).history).toEqual([]);
+  });
+});

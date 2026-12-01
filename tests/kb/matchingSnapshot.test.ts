@@ -8,6 +8,8 @@ import { SCENARIOS, ORIGINAL_SLUGS } from '../fixtures/kb/scenarios';
 // Recorded from the single-table KB (entries.csv) before the split. The same 33 rows, now read from the
 // per-table CSVs, must give exactly the same matches: same history, same recipes in the same order, same
 // fabric notes, same free recipe, same style questions.
+// Recipes re-recorded on 2026-12-01, on purpose: a recipe must now fit the garment (its garment types and the
+// fabric it is written for; owner's guide). History, fabric notes and style questions are unchanged.
 const before = JSON.parse(readFileSync(path.resolve(__dirname, '../fixtures/kb/matching-before.json'), 'utf8')) as Record<string, unknown>;
 /**
  * Rows dropped since the split, on purpose. history-houndstooth: no second independent source could be

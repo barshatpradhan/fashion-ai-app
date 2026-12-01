@@ -81,7 +81,7 @@ describe('ResultView', () => {
     render(<ResultView result={base} heroSrc="blob:x" isCutout />);
     fireEvent.click(screen.getByRole('button', { name: 'Denim' }));
     await waitFor(() => expect(screen.queryByText('Which fabric is it?')).toBeNull());
-    expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string))
+    expect(JSON.parse((fetchMock.mock.calls.find((c) => (c as unknown as [string, RequestInit?])[1]?.body) as unknown as [string, RequestInit])[1].body as string))
       .toEqual({ scanId: 'scan-1', field: 'fabric', value: 'denim' });
   });
 
@@ -93,7 +93,7 @@ describe('ResultView', () => {
     fireEvent.change(screen.getByLabelText('Garment type'), { target: { value: 'Blouse' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save type' }));
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Blouse'));
-    expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string))
+    expect(JSON.parse((fetchMock.mock.calls.find((c) => (c as unknown as [string, RequestInit?])[1]?.body) as unknown as [string, RequestInit])[1].body as string))
       .toEqual({ scanId: 'scan-1', field: 'garment_type', value: 'Blouse' });
   });
 
@@ -106,7 +106,7 @@ describe('ResultView', () => {
     fireEvent.change(screen.getByLabelText('Fabric'), { target: { value: 'velvet' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save fabric' }));
     await waitFor(() => expect(screen.getByTestId('material-line').textContent).toBe('Velvet · Linen'));
-    expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string))
+    expect(JSON.parse((fetchMock.mock.calls.find((c) => (c as unknown as [string, RequestInit?])[1]?.body) as unknown as [string, RequestInit])[1].body as string))
       .toEqual({ scanId: 'scan-1', field: 'fabric', value: 'velvet' });
   });
 
@@ -125,5 +125,42 @@ describe('ResultView', () => {
     const analyze = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(([u]) => u === '/api/analyze')!;
     expect(JSON.parse(analyze[1].body as string)).toEqual(source);
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+// Owner's guide (2026-12-01): a plain jersey jumpsuit showed "No verified history for this piece yet." with no
+// Named Style. The garment type's own sourced history, or the fabric's, now fills the History section.
+describe('ResultView: garment and fabric history', () => {
+  const two = [
+    { citation: 'Uffizi Galleries, "Trouser suit by Thayaht"', url: 'https://www.uffizi.it/en/artworks/tuta-thayaht-en', accessed: '2026-12-01' },
+    { citation: 'Wikipedia, "Thayaht"', url: 'https://en.wikipedia.org/wiki/Thayaht', accessed: '2026-12-01' },
+  ];
+  const jumpsuit: KbEntry = {
+    id: 'g', kind: 'garment', title: 'Jumpsuit', body: '', tags: ['jumpsuit'], status: 'reviewed', garmentType: 'jumpsuit',
+    parts: ['bodice', 'legs'], construction: 'A bodice joined to trousers at the waist.', history: 'Thayaht designed the TuTa in 1920.', historySources: two,
+  };
+  const plain = { ...base, match: { ...base.match, styleQuestions: [] } };
+
+  it('shows the garment type\'s history with its sources instead of "no verified history"', () => {
+    render(<ResultView result={{ ...plain, match: { ...plain.match, garmentNote: jumpsuit } }} heroSrc="blob:x" isCutout />);
+    expect(screen.getByText('Thayaht designed the TuTa in 1920.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Wikipedia, "Thayaht"' }).getAttribute('href')).toBe('https://en.wikipedia.org/wiki/Thayaht');
+    expect(screen.queryByText('No verified history for this piece yet.')).toBeNull();
+  });
+
+  it('a garment history with only one source site is not shown', () => {
+    const oneSite = { ...jumpsuit, historySources: [two[1], { ...two[1], citation: 'Wikipedia again', url: 'https://en.wikipedia.org/wiki/Jumpsuit' }] };
+    render(<ResultView result={{ ...plain, match: { ...plain.match, garmentNote: oneSite } }} heroSrc="blob:x" isCutout />);
+    expect(screen.queryByText('Thayaht designed the TuTa in 1920.')).toBeNull();
+    expect(screen.getByText('No verified history for this piece yet.')).toBeTruthy();
+  });
+
+  it('a fabric profile with history counts too: no "no verified history" above it', () => {
+    const linen: KbEntry = { id: 'f', kind: 'fabric', title: 'Linen', body: 'Flax.', tags: ['linen'], status: 'reviewed', fabric: 'linen',
+      materialKind: 'fibre', history: 'Flax is one of the oldest textile fibres.', historySources: two };
+    render(<ResultView result={{ ...plain, fabric: 'linen', material: { fabric: null, fibre: 'linen', fibreSource: 'vision', seenAs: null, composition: null },
+      match: { ...plain.match, fabricNotes: [linen] } }} heroSrc="blob:x" isCutout />);
+    expect(screen.getByText('Flax is one of the oldest textile fibres.')).toBeTruthy();
+    expect(screen.queryByText('No verified history for this piece yet.')).toBeNull();
   });
 });

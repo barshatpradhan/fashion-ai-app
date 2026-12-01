@@ -33,7 +33,7 @@
    "redesign-shirt-knotted-hem",
    "redesign-shirt-cropped-boxy",
    "redesign-shirt-short-sleeve",
-   "redesign-denim-jacket-sashiko"
+   "redesign-shirt-band-collar"
   ],
   "fabricNotes": [
    "fabric-cotton"
@@ -89,7 +89,6 @@
  "cardigan": {
   "history": [],
   "recipes": [
-   "redesign-sweater-cardigan",
    "redesign-sweater-darn",
    "redesign-sweater-cropped",
    "redesign-sweater-felted-tote"
@@ -105,9 +104,9 @@
   "history": [],
   "recipes": [
    "redesign-denim-jacket-sashiko",
-   "redesign-denim-back-panel",
    "redesign-trousers-shorts",
-   "redesign-jeans-knee-patch"
+   "redesign-jeans-knee-patch",
+   "redesign-trousers-taper"
   ],
   "fabricNotes": [
    "fabric-cotton",
@@ -120,9 +119,9 @@
   "history": [],
   "recipes": [
    "redesign-denim-jacket-sashiko",
-   "redesign-denim-back-panel",
    "redesign-trousers-shorts",
-   "redesign-jeans-knee-patch"
+   "redesign-jeans-knee-patch",
+   "redesign-trousers-taper"
   ],
   "fabricNotes": [
    "fabric-denim"
@@ -141,12 +140,9 @@
  },
  "silk dress (no recipes yet)": {
   "history": [],
-  "recipes": [
-   "redesign-denim-jacket-vest",
-   "redesign-tee-tank"
-  ],
+  "recipes": [],
   "fabricNotes": [],
-  "freeRecipeId": "redesign-denim-jacket-vest",
+  "freeRecipeId": null,
   "styleQuestions": []
  },
  "unknown type, fabric only": {
@@ -197,16 +193,11 @@
  },
  "tartan at 0.79 (asked)": {
   "history": [],
-  "recipes": [
-   "redesign-sweater-darn",
-   "redesign-sweater-cardigan",
-   "redesign-sweater-cropped",
-   "redesign-sweater-felted-tote"
-  ],
+  "recipes": [],
   "fabricNotes": [
    "fabric-wool"
   ],
-  "freeRecipeId": "redesign-sweater-darn",
+  "freeRecipeId": null,
   "styleQuestions": [
    {
     "style": "tartan",
@@ -216,16 +207,11 @@
  },
  "tartan at 0.5 (asked)": {
   "history": [],
-  "recipes": [
-   "redesign-sweater-darn",
-   "redesign-sweater-cardigan",
-   "redesign-sweater-cropped",
-   "redesign-sweater-felted-tote"
-  ],
+  "recipes": [],
   "fabricNotes": [
    "fabric-wool"
   ],
-  "freeRecipeId": "redesign-sweater-darn",
+  "freeRecipeId": null,
   "styleQuestions": [
    {
     "style": "tartan",
@@ -235,32 +221,22 @@
  },
  "tartan at 0.49 (ignored)": {
   "history": [],
-  "recipes": [
-   "redesign-sweater-darn",
-   "redesign-sweater-cardigan",
-   "redesign-sweater-cropped",
-   "redesign-sweater-felted-tote"
-  ],
+  "recipes": [],
   "fabricNotes": [
    "fabric-wool"
   ],
-  "freeRecipeId": "redesign-sweater-darn",
+  "freeRecipeId": null,
   "styleQuestions": []
  },
  "tartan at 0.6 confirmed": {
   "history": [
    "history-tartan"
   ],
-  "recipes": [
-   "redesign-sweater-darn",
-   "redesign-sweater-cardigan",
-   "redesign-sweater-cropped",
-   "redesign-sweater-felted-tote"
-  ],
+  "recipes": [],
   "fabricNotes": [
    "fabric-wool"
   ],
-  "freeRecipeId": "redesign-sweater-darn",
+  "freeRecipeId": null,
   "styleQuestions": []
  },
  "paisley at 0.95 rejected": {
@@ -269,7 +245,7 @@
    "redesign-shirt-knotted-hem",
    "redesign-shirt-cropped-boxy",
    "redesign-shirt-short-sleeve",
-   "redesign-denim-jacket-sashiko"
+   "redesign-shirt-band-collar"
   ],
   "fabricNotes": [
    "fabric-cotton"
@@ -316,16 +292,11 @@
   "history": [
    "history-houndstooth"
   ],
-  "recipes": [
-   "redesign-sweater-cardigan",
-   "redesign-denim-jacket-cropped",
-   "redesign-sweater-darn",
-   "redesign-sweater-cropped"
-  ],
+  "recipes": [],
   "fabricNotes": [
    "fabric-wool"
   ],
-  "freeRecipeId": "redesign-sweater-darn",
+  "freeRecipeId": null,
   "styleQuestions": []
  },
  "peter pan collar blouse": {
@@ -333,15 +304,15 @@
    "history-peter-pan-collar"
   ],
   "recipes": [
-   "redesign-denim-jacket-sashiko",
-   "redesign-denim-back-panel",
    "redesign-shirt-knotted-hem",
-   "redesign-shirt-band-collar"
+   "redesign-shirt-band-collar",
+   "redesign-shirt-cropped-boxy",
+   "redesign-shirt-short-sleeve"
   ],
   "fabricNotes": [
    "fabric-cotton"
   ],
-  "freeRecipeId": "redesign-denim-jacket-sashiko",
+  "freeRecipeId": "redesign-shirt-knotted-hem",
   "styleQuestions": []
  },
  "kimono sleeve jacket": {
