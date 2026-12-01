@@ -5,6 +5,7 @@
  * 20 s to read the photo, and stale results are dropped when a newer photo is opened.
  */
 import type { Mask } from '@/lib/image/garmentMask';
+import { canRunImageModels } from '@/lib/image/deviceSupport';
 
 export { SAM_MODEL, SAM_REVISION } from '@/lib/image/samConfig';
 export const SAM_DOWNLOAD_TIMEOUT_MS = 90_000;
@@ -44,17 +45,24 @@ export class GarmentSession {
   private readonly downloadMs: number;
   private readonly embedMs: number;
   private readonly maskMs: number;
+  private readonly supported: () => boolean;
 
-  constructor(private readonly backend: SamBackend = defaultBackend(), opts: { downloadMs?: number; embedMs?: number; maskMs?: number } = {}) {
+  constructor(
+    private readonly backend: SamBackend = defaultBackend(),
+    opts: { downloadMs?: number; embedMs?: number; maskMs?: number; supported?: () => boolean } = {},
+  ) {
     this.downloadMs = opts.downloadMs ?? SAM_DOWNLOAD_TIMEOUT_MS;
     this.embedMs = opts.embedMs ?? SAM_EMBED_TIMEOUT_MS;
     this.maskMs = opts.maskMs ?? SAM_MASK_TIMEOUT_MS;
+    this.supported = opts.supported ?? canRunImageModels;
   }
 
   /** Read a photo. `onWaiting` fires once if the model is still downloading. A newer `open` makes this one stale. */
   async open(jpeg: Blob, onWaiting?: () => void): Promise<'ready' | 'failed'> {
     const gen = ++this.gen;
     this.photoId = null;
+    // On a phone that cannot hold the model, loading it would get the tab killed: offer the whole photo instead.
+    if (!this.supported()) return 'failed';
     try {
       let loaded = false;
       const ready = this.backend.ready().then(() => { loaded = true; });
@@ -165,7 +173,10 @@ let persistAsked = false;
  * (never with save-data or slower than 4G: then it downloads when a photo is picked), and ask the browser to keep
  * the files. Never throws.
  */
-export async function preloadSam(backend: SamBackend = defaultBackend()): Promise<void> {
+export async function preloadSam(
+  backend: SamBackend = defaultBackend(), supported: () => boolean = canRunImageModels,
+): Promise<void> {
+  if (!supported()) return;
   try {
     const nav = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };
     if (nav.connection?.saveData || (nav.connection?.effectiveType && nav.connection.effectiveType !== '4g')) return;

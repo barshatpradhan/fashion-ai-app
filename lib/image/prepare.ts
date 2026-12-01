@@ -5,6 +5,7 @@
  */
 import { MESSAGES } from '@/lib/ui/messages';
 import { cutoutLooksBroken, measureCutout, type Coverage } from '@/lib/image/crop';
+import { canRunImageModels } from '@/lib/image/deviceSupport';
 
 export const MAX_EDGE = 1024;
 export const JPEG_QUALITY = 0.85;
@@ -173,7 +174,10 @@ async function loadImglyPreload(): Promise<Preload> {
  * Fetch the runtime and model (~111 MB from the library CDN) before a photo is picked, so that wait
  * is not part of the scan. Never throws: on failure removal simply loads on demand.
  */
-export async function preloadBackgroundRemoval(load: () => Promise<Preload> = loadImglyPreload): Promise<void> {
+export async function preloadBackgroundRemoval(
+  load: () => Promise<Preload> = loadImglyPreload, supported: () => boolean = canRunImageModels,
+): Promise<void> {
+  if (!supported()) return;
   try {
     const preload = await load();
     await preload(BG_REMOVAL_CONFIG);
@@ -187,13 +191,14 @@ export const BG_REMOVAL_TIMEOUT_MS = 12_000;
 
 /**
  * Cut-out PNG with transparent background, or null on any failure, after `timeoutMs` (loading the
- * model included), or when the cut-out lost too much of the garment (a light garment on a light
- * background); the caller then uses the original photo.
+ * model included), when the cut-out lost too much of the garment (a light garment on a light
+ * background), or on a device that cannot run the model; the caller then uses the original photo.
  */
 export async function removeBackground(
   jpeg: Blob, load: () => Promise<RemoveBg> = loadImgly, timeoutMs: number = BG_REMOVAL_TIMEOUT_MS,
-  measure: (png: Blob) => Promise<Coverage> = measureCutout,
+  measure: (png: Blob) => Promise<Coverage> = measureCutout, supported: () => boolean = canRunImageModels,
 ): Promise<Blob | null> {
+  if (!supported()) return null;
   const out = await removeBackgroundRaw(jpeg, load, timeoutMs);
   if (!out) return null;
   try {

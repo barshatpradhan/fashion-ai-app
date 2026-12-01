@@ -4,6 +4,7 @@ import {
   prepareImage, removeBackground, preloadBackgroundRemoval, BG_REMOVAL_CONFIG, BG_REMOVAL_TIMEOUT_MS, UnsupportedImageError, TooLargeImageError, MAX_INPUT_BYTES, JPEG_QUALITY, MAX_EDGE,
   type ImageIO, type Decoded,
 } from '@/lib/image/prepare';
+import { canRunImageModels } from '@/lib/image/deviceSupport';
 
 const heic = vi.hoisted(() => ({ convert: vi.fn() }));
 vi.mock('heic2any', () => ({ default: heic.convert }));
@@ -195,5 +196,44 @@ describe('preloadBackgroundRemoval', () => {
   it('never throws: a failed preload just means removal loads on demand', async () => {
     await expect(preloadBackgroundRemoval(async () => async () => { throw new Error('offline'); })).resolves.toBeUndefined();
     await expect(preloadBackgroundRemoval(async () => { throw new Error('chunk load failed'); })).resolves.toBeUndefined();
+  });
+});
+
+// Regression: on iPhone Safari the ~111 MB model plus inference ran the tab out of memory, so iOS killed it
+// ("A problem repeatedly occurred on .../scan") right after "Use Photo". Those devices skip on-device removal
+// and keep the original photo, the same fallback used when removal fails.
+describe('canRunImageModels', () => {
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1';
+  const IPAD_DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15';
+  const DESKTOP_CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
+
+  it('is off on iPhone (every iOS browser is WebKit, with the same memory limit)', () => {
+    expect(canRunImageModels({ userAgent: IPHONE, platform: 'iPhone', maxTouchPoints: 5 })).toBe(false);
+  });
+
+  it('is off on an iPad that reports itself as a Mac', () => {
+    expect(canRunImageModels({ userAgent: IPAD_DESKTOP_UA, platform: 'MacIntel', maxTouchPoints: 5 })).toBe(false);
+  });
+
+  it('is off on a device with under 4 GB of memory', () => {
+    expect(canRunImageModels({ userAgent: DESKTOP_CHROME, platform: 'Win32', maxTouchPoints: 0, deviceMemory: 2 })).toBe(false);
+  });
+
+  it('is on for desktop browsers and a real Mac', () => {
+    expect(canRunImageModels({ userAgent: DESKTOP_CHROME, platform: 'Win32', maxTouchPoints: 0, deviceMemory: 8 })).toBe(true);
+    expect(canRunImageModels({ userAgent: IPAD_DESKTOP_UA, platform: 'MacIntel', maxTouchPoints: 0 })).toBe(true);
+  });
+
+  it('removeBackground returns null without loading the library when the device cannot run it', async () => {
+    const load = vi.fn(async () => async () => new Blob([new Uint8Array([7])], { type: 'image/png' }));
+    const jpeg = new Blob([new Uint8Array([1])], { type: 'image/jpeg' });
+    expect(await removeBackground(jpeg, load, 20, undefined, () => false)).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('preloadBackgroundRemoval downloads nothing when the device cannot run it', async () => {
+    const load = vi.fn(async () => async () => {});
+    await preloadBackgroundRemoval(load, () => false);
+    expect(load).not.toHaveBeenCalled();
   });
 });

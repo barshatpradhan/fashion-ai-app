@@ -156,3 +156,23 @@ describe('time limits', () => {
     expect(SAM_EMBED_TIMEOUT_MS).toBe(45_000);
   });
 });
+
+// Regression: on iPhone the picker loaded Segment Anything right after "Use Photo" and Safari killed the tab
+// ("A problem repeatedly occurred on .../scan"). Devices that cannot run the models skip it: the picker shows its
+// failure note and offers the whole photo.
+describe('devices that cannot run the model', () => {
+  it('open fails at once without loading the model', async () => {
+    const b = backend();
+    const s = new GarmentSession(b, { ...fast, supported: () => false });
+    expect(await s.open(jpeg)).toBe('failed');
+    expect(b.ready).not.toHaveBeenCalled();
+    expect(b.embed).not.toHaveBeenCalled();
+  });
+
+  it('preloadSam downloads nothing', async () => {
+    vi.stubGlobal('navigator', { connection: { effectiveType: '4g' }, storage: { persist: vi.fn(async () => true) } });
+    const b = backend();
+    await preloadSam(b, () => false);
+    expect(b.ready).not.toHaveBeenCalled();
+  });
+});
