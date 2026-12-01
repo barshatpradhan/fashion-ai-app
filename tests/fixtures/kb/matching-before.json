@@ -3,9 +3,9 @@
   "history": [],
   "recipes": [
    "redesign-denim-jacket-cropped",
-   "redesign-denim-jacket-vest",
    "redesign-denim-back-panel",
-   "redesign-denim-jacket-sashiko"
+   "redesign-denim-jacket-sashiko",
+   "redesign-denim-jacket-vest"
   ],
   "fabricNotes": [
    "fabric-denim"
@@ -44,31 +44,31 @@
  "tee": {
   "history": [],
   "recipes": [
-   "redesign-tee-tote",
    "redesign-tee-cropped",
    "redesign-tee-tank",
+   "redesign-tee-tote",
    "redesign-tee-applique"
   ],
   "fabricNotes": [
    "fabric-cotton",
    "fabric-knit"
   ],
-  "freeRecipeId": "redesign-tee-tote",
+  "freeRecipeId": "redesign-tee-cropped",
   "styleQuestions": []
  },
  "graphic tee": {
   "history": [],
   "recipes": [
-   "redesign-tee-tote",
    "redesign-tee-tank",
-   "redesign-tee-applique",
-   "redesign-tee-cropped"
+   "redesign-tee-cropped",
+   "redesign-tee-tote",
+   "redesign-tee-applique"
   ],
   "fabricNotes": [
    "fabric-knit",
    "fabric-cotton"
   ],
-  "freeRecipeId": "redesign-tee-tote",
+  "freeRecipeId": "redesign-tee-cropped",
   "styleQuestions": []
  },
  "knit sweater": {
@@ -103,30 +103,29 @@
  "trousers": {
   "history": [],
   "recipes": [
-   "redesign-denim-jacket-sashiko",
-   "redesign-trousers-shorts",
    "redesign-jeans-knee-patch",
-   "redesign-trousers-taper"
+   "redesign-trousers-taper",
+   "redesign-trousers-shorts"
   ],
   "fabricNotes": [
    "fabric-cotton",
    "fabric-denim"
   ],
-  "freeRecipeId": "redesign-denim-jacket-sashiko",
+  "freeRecipeId": "redesign-jeans-knee-patch",
   "styleQuestions": []
  },
  "jeans": {
   "history": [],
   "recipes": [
-   "redesign-denim-jacket-sashiko",
-   "redesign-trousers-shorts",
    "redesign-jeans-knee-patch",
-   "redesign-trousers-taper"
+   "redesign-trousers-taper",
+   "redesign-trousers-shorts",
+   "redesign-jeans-skirt"
   ],
   "fabricNotes": [
    "fabric-denim"
   ],
-  "freeRecipeId": "redesign-denim-jacket-sashiko",
+  "freeRecipeId": "redesign-jeans-knee-patch",
   "styleQuestions": []
  },
  "polyester blouse": {
@@ -167,7 +166,7 @@
    "redesign-shirt-knotted-hem",
    "redesign-shirt-short-sleeve",
    "redesign-denim-jacket-sashiko",
-   "redesign-denim-jacket-vest"
+   "redesign-denim-back-panel"
   ],
   "fabricNotes": [
    "fabric-cotton"
@@ -277,10 +276,10 @@
  "corrected fabric and type": {
   "history": [],
   "recipes": [
-   "redesign-denim-jacket-vest",
    "redesign-denim-jacket-sashiko",
    "redesign-denim-jacket-cropped",
-   "redesign-denim-back-panel"
+   "redesign-denim-back-panel",
+   "redesign-denim-jacket-vest"
   ],
   "fabricNotes": [
    "fabric-denim"
@@ -320,8 +319,8 @@
   "recipes": [
    "redesign-denim-jacket-sashiko",
    "redesign-denim-jacket-cropped",
-   "redesign-denim-jacket-vest",
-   "redesign-denim-back-panel"
+   "redesign-denim-back-panel",
+   "redesign-denim-jacket-vest"
   ],
   "fabricNotes": [
    "fabric-denim"

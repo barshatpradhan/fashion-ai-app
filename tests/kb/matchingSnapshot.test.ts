@@ -10,6 +10,8 @@ import { SCENARIOS, ORIGINAL_SLUGS } from '../fixtures/kb/scenarios';
 // fabric notes, same free recipe, same style questions.
 // Recipes re-recorded on 2026-12-01, on purpose: a recipe must now fit the garment (its garment types and the
 // fabric it is written for; owner's guide). History, fabric notes and style questions are unchanged.
+// Re-recorded again on 2026-12-01: small redesigns of the same garment come first, and a recipe whose result line
+// describes another garment (sashiko on a denim jacket) is not offered for jeans (owner: "do some little redesigns").
 const before = JSON.parse(readFileSync(path.resolve(__dirname, '../fixtures/kb/matching-before.json'), 'utf8')) as Record<string, unknown>;
 /**
  * Rows dropped since the split, on purpose. history-houndstooth: no second independent source could be

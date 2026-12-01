@@ -245,3 +245,34 @@ describe('matchEntries: the garment note is the main type only', () => {
     expect(matchEntries(v, none, [note('shirt'), note('dress')]).garmentNote?.id).toBe('g-dress');
   });
 });
+
+// Owner's screenshots (2026-12-01): jeans were offered "Sashiko-mended denim jacket" (listed for jacket|jeans|pants,
+// but its result line says "The same denim jacket") and the Concept turned the jeans into a jacket. And: "don't
+// completely change the garments, do some little redesigns".
+describe('matchEntries: the redesign keeps the garment', () => {
+  const jeans = vision({ garment_type: 'jeans', fabric_guess: { value: 'denim', confidence: 0.9, alternatives: [] }, tags: ['jeans', 'denim'] });
+  const sashiko = entry({ id: 'sashiko', tags: ['jacket', 'denim', 'jeans', 'pants'], garmentTypes: ['jacket', 'jeans', 'pants'],
+    result: 'The same denim jacket, whole and unchanged in shape, with square patches at the elbows.' });
+  const kneePatch = entry({ id: 'knee', difficulty: 'beginner', tags: ['jeans', 'denim'], garmentTypes: ['jeans', 'pants'],
+    result: 'The same jeans, unchanged in shape, with a patch behind the knee.' });
+  const toSkirt = entry({ id: 'skirt', difficulty: 'beginner', tags: ['jeans', 'denim', 'skirt'], garmentTypes: ['jeans'],
+    result: 'A knee-length denim skirt made from the jeans.' });
+  const taper = entry({ id: 'taper', tags: ['jeans'], garmentTypes: ['pants', 'jeans'], result: 'The same trousers with narrower legs.' });
+
+  it('a recipe whose result describes another of its garment types is not offered (jeans never get the jacket)', () => {
+    expect(matchEntries(jeans, none, [sashiko, kneePatch]).recipes.map((r) => r.id)).toEqual(['knee']);
+  });
+
+  it('close relatives count as the same garment: trousers for jeans, shirt for a blouse', () => {
+    expect(matchEntries(jeans, none, [taper]).recipes.map((r) => r.id)).toEqual(['taper']);
+    const blouse = vision({ garment_type: 'blouse', tags: ['blouse'] });
+    const shirtHem = entry({ id: 'hem', tags: ['shirt', 'blouse'], garmentTypes: ['shirt', 'blouse'], result: 'The same shirt with a knotted hem.' });
+    expect(matchEntries(blouse, none, [shirtHem]).recipes.map((r) => r.id)).toEqual(['hem']);
+  });
+
+  it('small redesigns of the same garment come before ones that turn it into something else, and are the free one', () => {
+    const r = matchEntries(jeans, none, [toSkirt, kneePatch]);
+    expect(r.recipes.map((x) => x.id)).toEqual(['knee', 'skirt']);
+    expect(r.freeRecipeId).toBe('knee');
+  });
+});
