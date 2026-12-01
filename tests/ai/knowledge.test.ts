@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { getKnowledge, isKnowledgeSubject, type KnowledgeStore, type KnowledgeNote } from '@/lib/ai/knowledge';
+import { getKnowledge, isKnowledgeSubject, BRIEF_WORDS, type KnowledgeStore, type KnowledgeNote } from '@/lib/ai/knowledge';
 
 // Owner, 2026-12-01: when the knowledge base has nothing reviewed for a garment type, fabric or fibre, ask an AI with
 // web search, cite what it found, keep it once per word, and show it as "AI-written, not yet verified".
@@ -52,7 +52,7 @@ describe('getKnowledge', () => {
   it('a stored note is returned without calling the AI again', async () => {
     const cached: KnowledgeNote = { kind: 'fabric', word: 'jersey', summary: 's', made: '', recognise: '', care: '', history: '', sources: [], model: 'm' };
     const { create, deps } = setup({ cached });
-    expect(await getKnowledge({ kind: 'fabric', word: 'jersey' }, deps)).toBe(cached);
+    expect(await getKnowledge({ kind: 'fabric', word: 'jersey' }, deps)).toEqual(cached);
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -86,5 +86,43 @@ describe('getKnowledge', () => {
     const note = await getKnowledge({ kind: 'fabric', word: 'jersey' }, deps);
     expect(note?.summary).toBe('A crinkled fabric.');
     expect(note?.history).toBe('Described in 1771. Shown at FIT.');
+  });
+});
+
+// Owner, 2026-12-01: "the AI description should be short, not a long explanation". One short sentence per field and
+// at most two for history; enforced on what the AI writes and on notes stored before this rule.
+describe('short AI notes', () => {
+  const long = {
+    summary: 'Crepe is a fabric with a crinkled surface. It drapes softly and is made from many fibres. It is popular in dresses.',
+    made: 'It is woven from tightly twisted yarns that kink and pucker as the cloth relaxes after weaving, giving the pebbly texture that people recognise.',
+    recognise: 'Look for a grainy surface. Feel it.', care: 'Wash it gently by hand in cool water. Dry it flat.',
+    history: 'Crape was described in 1771. It was worn for mourning in the 19th century. It came back in the 1930s for dresses.',
+  };
+
+  it('keeps one sentence per field and two for history, each short', async () => {
+    const { deps } = setup({ res: answer(long, TWO_SITES) });
+    const note = (await getKnowledge({ kind: 'fabric', word: 'crepe' }, deps))!;
+    expect(note.summary).toBe('Crepe is a fabric with a crinkled surface.');
+    expect(note.recognise).toBe('Look for a grainy surface.');
+    expect(note.care).toBe('Wash it gently by hand in cool water.');
+    expect(note.history).toBe('Crape was described in 1771. It was worn for mourning in the 19th century.');
+    for (const f of [note.summary, note.made, note.recognise, note.care]) expect(f.split(/\s+/).length).toBeLessThanOrEqual(BRIEF_WORDS + 1);
+    expect(note.made.endsWith('…')).toBe(true); // a 24-word sentence is cut at a word, not mid-word
+  });
+
+  it('a note stored before this rule comes back short too', async () => {
+    const cached: KnowledgeNote = { kind: 'fabric', word: 'crepe', ...long, sources: [], model: 'm' };
+    const { deps } = setup({ cached });
+    expect((await getKnowledge({ kind: 'fabric', word: 'crepe' }, deps))!.summary).toBe('Crepe is a fabric with a crinkled surface.');
+  });
+
+  it('the prompt asks for one short sentence each', () => {
+    const { create, deps } = setup();
+    void getKnowledge({ kind: 'fabric', word: 'crepe' }, deps);
+    return Promise.resolve().then(() => {
+      const req = (create.mock.calls[0] as unknown as [{ input: string }])[0];
+      expect(req.input).toMatch(/one short sentence/i);
+      expect(req.input).not.toMatch(/two or three sentences/i);
+    });
   });
 });

@@ -46,13 +46,13 @@ function prompt({ kind, word }: KnowledgeSubject): string {
   return [
     `Search the web, then write about ${what} for a clothing upcycling app. Plain, friendly English for beginners.`,
     'Return JSON with:',
-    '- summary: one or two sentences on what it is.',
-    kind === 'garment' ? '- made: how it is usually constructed (main pieces and seams), one or two sentences.' : '- made: how it is made, one or two sentences.',
-    '- recognise: how to recognise it by eye and hand, one sentence.',
-    kind === 'garment' ? '- care: empty string.' : '- care: how to wash and look after it, one sentence.',
-    '- history: two or three sentences of history, ONLY facts stated by reputable sources you found (museums, encyclopedias, ' +
+    '- summary: one short sentence (under 20 words) on what it is.',
+    kind === 'garment' ? '- made: how it is usually constructed, one short sentence (under 20 words).' : '- made: how it is made, one short sentence (under 20 words).',
+    '- recognise: how to recognise it by eye and hand, one short sentence (under 20 words).',
+    kind === 'garment' ? '- care: empty string.' : '- care: how to wash and look after it, one short sentence (under 20 words).',
+    '- history: at most two short sentences of history, ONLY facts stated by reputable sources you found (museums, encyclopedias, ' +
       'fashion history). Cite them. If you cannot find two independent reputable sources, return an empty string.',
-    'No shopping advice, brands to buy, or prices.',
+    'Keep every field short: this is a quick note on a phone, not an explanation. No shopping advice, brands to buy, or prices.',
   ].join('\n');
 }
 
@@ -95,7 +95,8 @@ export async function getKnowledge(
   deps: { client: () => Pick<OpenAI, 'responses'>; model: string; store: KnowledgeStore; timeoutMs?: number },
 ): Promise<KnowledgeNote | null> {
   const cached = await deps.store.get(subject);
-  if (cached) return cached;
+  // Notes stored before the brevity rule come back short too.
+  if (cached) return shorten(cached);
   let res: Answer;
   try {
     res = (await deps.client().responses.create({
@@ -122,7 +123,26 @@ export async function getKnowledge(
     ...subject, summary: str(json.summary), made: str(json.made), recognise: str(json.recognise), care: str(json.care),
     history, sources, model: deps.model,
   };
+  Object.assign(note, shorten(note));
   if (!note.summary) return null;
   await deps.store.put(note);
   return note;
+}
+
+/** Most words a note's sentence keeps (owner, 2026-12-01: "short, not a long explanation"). */
+export const BRIEF_WORDS = 20;
+
+/** The first `sentences` sentences, each cut to BRIEF_WORDS words at a word boundary (marked with "…"). */
+function brief(text: string, sentences: number): string {
+  const parts = (text.match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g) ?? []).map((s) => s.trim()).filter(Boolean);
+  return parts.slice(0, sentences).map((s) => {
+    const words = s.split(/\s+/);
+    return words.length <= BRIEF_WORDS ? s : `${words.slice(0, BRIEF_WORDS).join(' ').replace(/[,;:.!?]+$/, '')}…`;
+  }).join(' ');
+}
+
+/** One short sentence per field and at most two for history, whatever the AI (or an older stored note) wrote. */
+function shorten(n: KnowledgeNote): KnowledgeNote {
+  return { ...n, summary: brief(n.summary, 1), made: brief(n.made, 1), recognise: brief(n.recognise, 1), care: brief(n.care, 1),
+    history: brief(n.history, 2) };
 }
