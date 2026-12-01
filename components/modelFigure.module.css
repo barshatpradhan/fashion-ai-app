@@ -37,10 +37,11 @@
 .body { fill: var(--mist); opacity: 0.55; }
 .limb { fill: var(--surface-sunk); }
 
+/* A block, not a grid: in a grid the picture's height: 100% resolves against a track that grows to the photo's own
+   height, so a large photo (a 2400 px maxi skirt) ran past its box and over the shoes (owner, 2026-12-01). */
 .layer {
   position: absolute;
-  display: grid;
-  place-items: center;
+  display: block;
 }
 
 .layer img {
@@ -60,9 +61,9 @@
 }
 
 .placeholder {
+  position: absolute;
+  inset: 10%;
   display: block;
-  width: 80%;
-  height: 80%;
   border-radius: var(--radius-sm);
   background: linear-gradient(160deg, var(--surface-soft), var(--ice));
   opacity: 0.8;

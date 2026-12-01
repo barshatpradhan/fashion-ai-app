@@ -26,12 +26,14 @@ describe('lineLayout (phone classic)', () => {
     expect(l.x).toBeCloseTo(328);
     expect(l.bottom).toBeCloseTo(44);
     expect(l.scale).toBeCloseTo(0.76);
-    expect(l.opacity).toBeCloseTo(0.87);
+    // Owner, 2026-12-01: only the front look shows at rest, so the stage reads centred; the next one fades in as it moves up.
+    expect(l.opacity).toBe(0);
     expect(l.blur).toBeCloseTo(0.9);
     expect(l.z).toBe(990);
   });
-  it('fades past d - 1 and caps the blur', () => {
-    expect(lineLayout(3.5, 400).opacity).toBeCloseTo(0.305);
+  it('a look on its way to the front is half faded halfway, and everything further back is hidden; blur is capped', () => {
+    expect(lineLayout(0.5, 400).opacity).toBeCloseTo(0.5);
+    expect(lineLayout(3.5, 400).opacity).toBe(0);
     expect(lineLayout(5, 400).opacity).toBe(0);
     expect(lineLayout(5, 400).blur).toBe(3.2);
   });

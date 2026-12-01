@@ -36,7 +36,9 @@ export function lineLayout(k: number, width: number): Pose {
     x: width * (ax + sx * k),
     bottom: ay + sy * k,
     scale: sr ** k,
-    opacity: k <= d - 1 ? 1 - 0.13 * k : Math.max(0, 0.61 * (d - k)),
+    // Only the front look shows at rest, so the stage reads centred (owner, 2026-12-01); the next one fades in as it
+    // moves up to the front.
+    opacity: Math.max(0, 1 - k),
     blur: Math.min(0.9 * k, 3.2),
     z: 1000 - Math.round(10 * k),
   };

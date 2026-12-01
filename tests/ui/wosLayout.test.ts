@@ -21,6 +21,13 @@ describe('WOS layout', () => {
     expect(img).not.toMatch(/max-height/);
   });
 
+  // Seen live (2026-12-01): a 2400 px skirt photo still ran over the shoes. In a grid the picture's height: 100% is
+  // measured against a track that grows to the photo's own height, so the piece's box is a block.
+  it('a piece box is a block, not a grid (a large photo must not size its track)', () => {
+    expect(rule(figure, '.layer')).toMatch(/display:\s*block/);
+    expect(rule(figure, '.layer')).not.toMatch(/display:\s*grid/);
+  });
+
   it('a side-list thumbnail fits inside its square, which clips', () => {
     expect(rule(looks, '.thumb')).toMatch(/overflow:\s*hidden/);
     const img = rule(looks, '.thumb img');
