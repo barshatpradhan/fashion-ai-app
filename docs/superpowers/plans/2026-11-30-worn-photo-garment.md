@@ -1,49 +1,44 @@
-# Worn Photos: Keep the Garment Implementation Plan
+# Worn Photos: Tap the Garment Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** When a photo shows a person wearing clothes, the phone keeps only the chosen garment, for what is saved and for what the AI scan reads, and the original photo is never uploaded.
+**Goal:** After picking a photo, the person can tap the garment they want; only that garment is uploaded (a transparent cut-out and the garment on white for the scan), never the original photo.
 
-**Architecture:** A clothing-segmentation model (`Xenova/segformer_b2_clothes` via `@huggingface/transformers`) runs in a Web Worker and returns a per-pixel label map. Pure functions turn the label map into "worn or not", the garments on offer, and a mask; the mask makes a transparent PNG cut-out and a garment-on-white JPEG. One shared function, `prepareGarmentPhoto`, runs this for the scan page, the closet upload and "I made this", asking the person through two callbacks (which piece; upload anyway). Photos without a person keep today's imgly cut-out.
+**Architecture:** Meta's Segment Anything (ViT-B, quantized ONNX from `Xenova/sam-vit-base`, pinned commit) runs in a Web Worker via `@huggingface/transformers`: the photo is embedded once, each tap runs the small decoder. Pure pixel functions turn the mask into the PNG and the white-backed JPEG. A `GarmentPicker` screen (tap / undo / keep / use whole photo / choose another) is shared by the scan page, the closet form and "I made this"; `uploadPhoto` and the scan page upload whatever the picker returns.
 
-**Tech Stack:** Next.js 15 (client components, Web Worker via `new URL(..., import.meta.url)`), TypeScript, `@huggingface/transformers@4.3.2` (new, exact pin), Vitest + jsdom.
+**Tech Stack:** Next.js 15 client components, Web Worker (`new Worker(new URL(..., import.meta.url), { type: 'module' })`), `@huggingface/transformers@4.3.2` (exact pin), TypeScript, Vitest + jsdom.
 
 **Spec:** `docs/superpowers/specs/2026-11-30-worn-photo-garment-design.md`
 
 ## Global Constraints
 
-- For a worn photo the original photo is **never uploaded**; only the garment-on-white JPEG (`imagePath`) and the transparent PNG (`cutoutPath`).
-- Nothing generative; no server-side image processing; `/api/analyze` contract unchanged (`{ imagePath, cutoutPath, imageHash }`, `imageHash` = SHA-256 of the uploaded JPEG bytes).
-- Model download wait: up to **90 s** (step text "Getting ready…"), not counted against processing. Clothing model processing timeout: **20 s**. Today's imgly timeout stays 12 s.
-- Speed: at most about **2 s** added on a mid-range phone for a photo without a person; inference in a worker on a copy downscaled to about **512 px**.
-- Chips and names: upper-clothes "Top", dress "Dress", skirt "Skirt", pants "Trousers", hat "Hat", scarf "Scarf", bag "Bag", belt "Belt"; never shoes or sunglasses; ordered by size, largest first; skipped when only one.
-- Chips by context: scan = all; closet clothing = Top/Dress/Skirt/Trousers; closet accessory = Hat/Scarf/Bag/Belt; "I made this" = clothing.
-- Copy (exact): hint under chips "Wearing layers? We'll read the outer piece."; no garment "We couldn't find a garment to keep. Try a photo with the piece more in view."; fallback prompt "We couldn't separate the garment from you in this photo. Upload it as it is?" with buttons "Upload anyway" and "Choose another photo".
-- Licence gate: the model's licence text and its training dataset's terms must allow commercial use; if not, stop and report before anything ships.
+- After "Keep this" the original photo is **never uploaded**. Scan and closet upload the garment-on-white JPEG (`imagePath`) and the transparent PNG (`cutoutPath`); "I made this" uploads only the PNG.
+- `/api/analyze` contract unchanged; `imageHash` = SHA-256 of the uploaded JPEG bytes.
+- Model: `Xenova/sam-vit-base`, `revision: 'e9ff25bcbb89d0be0758fcdf28e91193bb7eb6e9'`, quantized files only (`vision_encoder_quantized.onnx`, `prompt_encoder_mask_decoder_quantized.onnx`, about 106 MB). Device `webgpu`, else `wasm`. No COOP/COEP header changes.
+- Download wait up to **90 s** ("Getting ready…"), not counted against processing; reading the photo (embedding) timeout **20 s**; each tap's mask aims for about 1 s.
+- Preload: scan page, and closet / "I made this" forms when they open; after the imgly preload; skipped when `navigator.connection.saveData` or `effectiveType` is not `4g` (then the download starts when a photo is picked). Request `navigator.storage.persist()` once.
+- Copy (exact): title "Keep just the garment?"; help "Wearing it in the photo? Tap the piece you want to keep."; buttons "Use the whole photo", "Keep this", "Undo", "Choose another photo"; loading "Getting ready…"; failure "We can't cut out a garment on this phone right now."; too small "Tap closer to the middle of the garment."; photo label "Your photo. Tap the garment to select it."
+- A selection under 1% of the photo is refused. No third-party SAM variants (SlimSAM, MobileSAM).
 
 ## Review Focus
 
-- A worn photo where the chosen garment is tiny or mostly hidden → "couldn't find a garment" message, nothing uploaded. Test in Task 2.
-- The person cancels the chooser or the "Upload anyway?" prompt → nothing is uploaded, the form is usable again. Test in Task 5.
-- Re-uploading the same worn photo and choosing the same piece → same `imageHash` (free cache hit). Test in Task 3.
-- The worker crashes or the model download fails mid-way → the fallback prompt, never a hang. Test in Task 4.
-- A worn photo in the closet's later re-cut (`cutOutSavedPhoto`) → the person is never kept; when the model fails the photo is left as it is. Test in Task 6.
+- The person taps, then taps "Use the whole photo" → today's flow, the taps discarded, nothing of the mask uploaded. Test in Task 4.
+- A second photo is picked while the first is still being read → the first result is ignored, no mix-up of masks. Test in Task 3.
+- The model download fails or the worker crashes during a tap → the failure screen, never a stuck spinner. Test in Task 3.
+- A closet form submitted while the picker is still open or reading → Save is disabled until a choice is made. Test in Task 5.
+- The same photo, same taps → same `imageHash` (free re-scan cache hit). Test in Task 2.
 
 ---
 
-### Task 1: Licence check and dependency
+### Task 1: Dependency
 
-**Files:**
-- Create: `docs/models.md` (what the model is, its licence, the dataset's terms, links, date checked)
-- Modify: `package.json` (`"@huggingface/transformers": "4.3.2"`)
+**Files:** Modify `package.json`, `package-lock.json`.
 
-- [ ] **Step 1:** Open the model's licence (`https://huggingface.co/mattmdjaga/segformer_b2_clothes`, its LICENSE or linked licence; and `https://huggingface.co/Xenova/segformer_b2_clothes`) and the dataset's terms (`mattmdjaga/human_parsing_dataset` and the ATR source it names). Record what each says in `docs/models.md`, with URLs and the date.
-- [ ] **Step 2:** If either does not allow commercial use, **stop**: report to the owner and do not continue with later tasks.
-- [ ] **Step 3:** Read the model's `config.json` `id2label` and record it in `docs/models.md`. Expected: 0 Background, 1 Hat, 2 Hair, 3 Sunglasses, 4 Upper-clothes, 5 Skirt, 6 Pants, 7 Dress, 8 Belt, 9 Left-shoe, 10 Right-shoe, 11 Face, 12 Left-leg, 13 Right-leg, 14 Left-arm, 15 Right-arm, 16 Bag, 17 Scarf. If it differs, Task 2 uses the recorded ids.
-- [ ] **Step 4:** `npm install @huggingface/transformers@4.3.2 --save-exact`; run `npx tsc --noEmit -p .` and `npm run build` → pass (nothing imports it yet).
-- [ ] **Step 5: Commit** `chore: clothing segmentation model licence check and dependency`.
+- [ ] **Step 1:** `npm install @huggingface/transformers@4.3.2 --save-exact`.
+- [ ] **Step 2:** `npx tsc --noEmit -p .` and `npm run build` → pass.
+- [ ] **Step 3: Commit** `chore: add transformers.js for the garment picker`.
 
-### Task 2: Label map → worn, garments, mask (pure)
+### Task 2: Mask → cut-out PNG and garment-on-white JPEG (pure)
 
 **Files:**
 - Create: `lib/image/garmentMask.ts`
@@ -51,114 +46,87 @@
 
 **Interfaces:**
 - Produces:
-  - `type GarmentGroup = 'top' | 'dress' | 'skirt' | 'trousers' | 'hat' | 'scarf' | 'bag' | 'belt'`
-  - `type PieceContext = 'scan' | 'clothing' | 'accessory' | 'made'`
-  - `type LabelMap = { labels: Uint8Array; width: number; height: number }`
-  - `const GROUP_NAMES: Record<GarmentGroup, string>` ("Top", "Dress", "Skirt", "Trousers", "Hat", "Scarf", "Bag", "Belt")
-  - `const PERSON_MIN_SHARE = 0.02`, `const GARMENT_MIN_SHARE = 0.03` (tunable in Task 8)
-  - `analyseLabels(map: LabelMap, context: PieceContext): { worn: boolean; groups: { group: GarmentGroup; share: number }[] }` — `worn` when face+hair+arms+legs share ≥ PERSON_MIN_SHARE; `groups` = groups allowed in `context` with share ≥ GARMENT_MIN_SHARE, largest first.
-  - `garmentAlpha(map: LabelMap, group: GarmentGroup): Uint8ClampedArray` — 255 inside the group, 0 outside, holes smaller than ~0.1% of the image filled, a 1–2 px soft edge.
+  - `type Mask = { alpha: Uint8ClampedArray; width: number; height: number }` (0 or 255 per pixel, photo size)
+  - `const MIN_SELECTION_SHARE = 0.01`
+  - `selectionShare(mask: Mask): number`
+  - `cleanMask(mask: Mask): Mask` — fills holes under ~0.1% of the image, softens the edge by 1–2 px.
+  - `composeGarment(rgba: Uint8ClampedArray, mask: Mask): { cutout: Uint8ClampedArray; onWhite: Uint8ClampedArray; box: Box }` (`Box` and `contentBox` from `lib/image/crop.ts`)
+  - `cutGarment(jpeg: Blob, mask: Mask, io?: PixelIO): Promise<{ cutout: Blob; garmentJpeg: Blob; hash: string }>` — decode, compose, crop both to `box`, encode PNG and JPEG (`JPEG_QUALITY` from prepare.ts), SHA-256 of the JPEG bytes (same helper as `prepareImage`). `PixelIO` is injectable decode/encode/sha256, following `ImageIO` in prepare.ts.
 
-- [ ] **Step 1: Failing tests** (label maps built by hand in the test, e.g. 100×100):
-  - no face/skin labels → `worn: false`;
-  - face + arms + an upper-clothes region of 30% and pants of 20% → `worn: true`, `groups` = `[{top, .3}, {trousers, .2}]` in that order (scan context);
-  - same map in `accessory` context → `groups: []`; in `clothing` → top, trousers; hat+bag map in `accessory` → hat, bag by size;
-  - shoes (9, 10) and sunglasses (3) never appear;
-  - a garment at 1% → not offered;
-  - `garmentAlpha` for `top`: 255 inside the region, 0 on face pixels, a 3-pixel hole inside the region filled, edge pixels between 0 and 255.
+- [ ] **Step 1: Failing tests:** `selectionShare` of a 10×10 square in 100×100 = 0.01; `cleanMask` fills a 2-px hole, gives edge pixels between 0 and 255, leaves far-away pixels 0; `composeGarment` keeps colour inside, white outside in `onWhite`, transparent outside in `cutout`, `box` hugs the mask; `cutGarment` with a fake io: same inputs twice → same hash, a different mask → a different hash, types `image/png` / `image/jpeg`.
 - [ ] **Step 2: Run** `npx vitest run tests/image/garmentMask.test.ts` → FAIL (module missing).
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(image): label map to worn, garments and mask`.
+- [ ] **Step 5: Commit** `feat(image): cut a garment mask into a PNG and a white-backed JPEG`.
 
-### Task 3: Mask → cut-out PNG and garment-on-white JPEG
-
-**Files:**
-- Modify: `lib/image/garmentMask.ts` (pixel functions), `lib/image/crop.ts` (reuse `contentBox`)
-- Test: `tests/image/garmentMask.test.ts`
-
-**Interfaces:**
-- Consumes: Task 2 `garmentAlpha`, `LabelMap`.
-- Produces:
-  - `scaleAlpha(alpha: Uint8ClampedArray, from: { width: number; height: number }, to: { width: number; height: number }): Uint8ClampedArray` (bilinear; the model runs at ~512 px, the photo is larger).
-  - `composeGarment(rgba: Uint8ClampedArray, alpha: Uint8ClampedArray, width: number, height: number): { cutout: Uint8ClampedArray; onWhite: Uint8ClampedArray; box: Box }` — `cutout` = rgba with alpha applied; `onWhite` = colour blended over #ffffff, alpha 255; `box` = `contentBox` of the alpha (both images are cropped to it by the caller).
-  - `cutGarment(jpeg: Blob, map: LabelMap, group: GarmentGroup, io?: PixelIO): Promise<{ cutout: Blob /* image/png */; garmentJpeg: Blob; hash: string }>` — decodes the photo, scales the mask, composes, crops both to `box`, encodes PNG and JPEG (quality `JPEG_QUALITY` from prepare.ts), hashes the JPEG bytes with the same SHA-256 as `prepareImage`. `PixelIO` = injectable decode/encode/sha256 (follow `ImageIO` in prepare.ts).
-
-- [ ] **Step 1: Failing tests:** `composeGarment` keeps colour where alpha 255, makes white where alpha 0 in `onWhite`, transparent in `cutout`, blends half-alpha edge pixels; `box` hugs the garment; `scaleAlpha` 2× keeps the region in the same place; `cutGarment` with a fake `io`: same inputs twice → same `hash`; different group → different hash; output types `image/png` and `image/jpeg`.
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `npx vitest run tests/image` → PASS.
-- [ ] **Step 5: Commit** `feat(image): cut the chosen garment to a PNG and a white-backed JPEG`.
-
-### Task 4: The clothing model (worker, download wait, timeouts)
+### Task 3: The model in a worker
 
 **Files:**
-- Create: `lib/image/clothesModel.ts`, `lib/image/clothes.worker.ts`
-- Test: `tests/image/clothesModel.test.ts`
+- Create: `lib/image/samModel.ts`, `lib/image/sam.worker.ts`
+- Test: `tests/image/samModel.test.ts`
 
 **Interfaces:**
 - Produces:
-  - `const CLOTHES_DOWNLOAD_TIMEOUT_MS = 90_000`, `const CLOTHES_RUN_TIMEOUT_MS = 20_000`, `const CLOTHES_MODEL = 'Xenova/segformer_b2_clothes'`, `const SEGMENT_EDGE = 512`.
-  - `type ClothesRunner = { ready(): Promise<void>; run(jpeg: Blob): Promise<LabelMap> }` (the worker behind a small message protocol).
-  - `preloadClothesModel(runner?: ClothesRunner): Promise<void>` — never throws.
-  - `segmentClothes(jpeg: Blob, opts?: { runner?: ClothesRunner; onWaiting?: () => void; downloadMs?: number; runMs?: number }): Promise<LabelMap | null>` — waits for `ready()` up to `downloadMs` (calls `onWaiting` if not ready at once), then `run()` up to `runMs`; null on any error or timeout (logs a warning).
-- Worker: loads `pipeline('image-segmentation', CLOTHES_MODEL, { device: 'webgpu' })` and falls back to `'wasm'`; quantized weights; downscales so the long edge is `SEGMENT_EDGE`; turns the per-label masks into one `LabelMap` (label id per pixel) and posts it back as a transferable buffer.
+  - Constants: `SAM_MODEL = 'Xenova/sam-vit-base'`, `SAM_REVISION = 'e9ff25bcbb89d0be0758fcdf28e91193bb7eb6e9'`, `SAM_DOWNLOAD_TIMEOUT_MS = 90_000`, `SAM_EMBED_TIMEOUT_MS = 20_000`.
+  - `type Point = { x: number; y: number }` (photo pixels)
+  - `type SamBackend = { ready(): Promise<void>; embed(jpeg: Blob): Promise<number /* photo id */>; mask(photoId: number, points: Point[]): Promise<Mask> }`
+  - `class GarmentSession` — `constructor(backend?: SamBackend, opts?: { downloadMs?: number; embedMs?: number })`; `open(jpeg: Blob, onWaiting?: () => void): Promise<'ready' | 'failed'>` (waits for `ready()` within `downloadMs`, calling `onWaiting` if not ready at once, then `embed()` within `embedMs`); `select(points: Point[]): Promise<Mask | null>` (null after failure, when a newer `open` has started, or when the backend throws); `close()`.
+  - `preloadSam(backend?: SamBackend): Promise<void>` — never throws; does nothing when `saveData` or `effectiveType !== '4g'`; calls `navigator.storage.persist()` once (ignored if missing).
+- Worker: `SamModel.from_pretrained` and `AutoProcessor.from_pretrained` with `{ revision, dtype: 'q8', device }` (WebGPU, fallback `'wasm'`); `embed` = processor + `model.get_image_embeddings`, keeping only the latest photo; `mask` = model with `input_points` / `input_labels` (all 1), `processor.post_process_masks`, the highest `iou_scores` mask, returned at photo size as a transferable buffer.
 
-- [ ] **Step 1: Failing tests** with a fake runner: ready at once → returns its map and never calls `onWaiting`; ready after a delay → `onWaiting` called once, map returned; `ready()` slower than `downloadMs` → null; `run()` slower than `runMs` → null; `run()` throws → null; `ready()` rejects (download failed) → null; preload swallows errors.
+- [ ] **Step 1: Failing tests** (fake backend): ready at once → `'ready'`, no `onWaiting`; slow ready → `onWaiting` once; ready over `downloadMs` → `'failed'`; embed over `embedMs` → `'failed'`; embed throws → `'failed'`; `select` returns the backend's mask; `select` after a failure → null; `mask` throws → null; a second `open` while the first is embedding → the first `select` returns null and the second works; `preloadSam` skips on saveData and on `3g`, and swallows a rejected `ready()`.
 - [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** `clothesModel.ts` (the default runner creates the worker lazily, once) and the worker.
+- [ ] **Step 3: Implement** (the default backend creates the worker lazily, once; a worker `error` event rejects pending calls).
 - [ ] **Step 4: Run** → PASS; `npm run build` → PASS (the worker bundles).
-- [ ] **Step 5: Commit** `feat(image): clothing segmentation model in a worker`.
+- [ ] **Step 5: Commit** `feat(image): Segment Anything in a worker for tapping a garment`.
 
-### Task 5: `prepareGarmentPhoto` and the chooser
+### Task 4: The garment picker screen
 
 **Files:**
-- Create: `lib/image/garmentPhoto.ts`, `components/PiecePrompt.tsx`
-- Test: `tests/image/garmentPhoto.test.ts`, `tests/components/PiecePrompt.test.tsx`
+- Create: `components/GarmentPicker.tsx`, `components/garmentPicker.module.css`
+- Test: `tests/components/GarmentPicker.test.tsx`
 
 **Interfaces:**
-- Consumes: Tasks 2–4; `prepareImage`, `removeBackground`, `cropToContent`.
+- Consumes: Task 2 `cleanMask`, `selectionShare`, `MIN_SELECTION_SHARE`, `cutGarment`; Task 3 `GarmentSession`, `Point`.
 - Produces:
-  - `type Ask = { choosePiece(options: { group: GarmentGroup; name: string }[]): Promise<GarmentGroup | null>; confirmOriginal(): Promise<boolean> }`
-  - `type GarmentPhoto = { jpeg: Blob; hash: string; cutout: Blob | null; worn: boolean }`
-  - `class NoGarmentError extends Error` (message = the exact "couldn't find a garment" copy)
-  - `prepareGarmentPhoto(file: File, context: PieceContext, ask: Ask, onStep?: (s: string) => void, deps?): Promise<GarmentPhoto | null>` — null when the person cancels. Flow (spec §5.1): prepare → segment (step "Getting ready…" via `onWaiting`, else "Finding the garment") → not worn: imgly path exactly as today (`worn: false`, original jpeg + hash) → worn + 0 groups: throw `NoGarmentError` → 1 group: cut it → several: `choosePiece` (null → return null) → cut → `cutoutLooksBroken` on the cut → treat as failure. Failure (segment null or broken cut): `confirmOriginal()`; false → null; true → today's imgly path.
-  - `PiecePrompt` component: `{ kind: 'choose'; options; onPick(group); onCancel() } | { kind: 'original'; onUpload(); onCancel() }` rendering the exact copy and `ui.choice` chips; the hint line under the chips.
+  - `type PickResult = { kind: 'garment'; cutout: Blob; garmentJpeg: Blob; hash: string } | { kind: 'whole' } | { kind: 'cancel' }`
+  - `GarmentPicker({ jpeg, previewUrl, session?, onDone }: { jpeg: Blob; previewUrl: string; session?: GarmentSession; onDone: (r: PickResult) => void })` — opens the session on mount; shows the photo (a labelled tap area with the exact label), the help, an outline overlay of the current mask (canvas), and the buttons; tap = add a point (converted from the displayed size to photo pixels) → `select`; "Undo" removes the last point; "Keep this" disabled until a mask exists; refuses a mask under 1% with the exact copy; on keep → `cutGarment(cleanMask(mask))` → `onDone({ kind: 'garment', … })`; "Use the whole photo" → `{ kind: 'whole' }`; "Choose another photo" → `{ kind: 'cancel' }`; while waiting for the download shows "Getting ready…"; on `'failed'` shows the failure copy with only "Use the whole photo" and "Choose another photo".
 
-- [ ] **Step 1: Failing tests** (`garmentPhoto.test.ts`, fakes for every dep): not worn → imgly cut-out, original jpeg and hash, `choosePiece` never called; worn + one group → no chooser, `jpeg` = garment JPEG, `hash` = its hash, `worn: true`; worn + two → chooser gets `[{top,'Top'},{trousers,'Trousers'}]`, picking trousers cuts trousers; chooser cancelled → null and no cut; worn + none → `NoGarmentError`; segment null → `confirmOriginal`; declined → null; accepted → imgly path; broken cut → `confirmOriginal`; download wait → `onStep('Getting ready…')`. `PiecePrompt.test.tsx`: chips in given order with the hint; tapping "Trousers" calls `onPick('trousers')`; original prompt shows the exact copy and both buttons.
+- [ ] **Step 1: Failing tests** with a fake session: renders title, help and buttons; "Keep this" disabled before a tap; a tap calls `select` with the scaled point and enables "Keep this"; two taps then "Undo" → `select` called with one point; a tiny mask → the "Tap closer…" line and "Keep this" stays disabled; "Keep this" → `onDone` with `kind: 'garment'` and the hash; "Use the whole photo" after taps → `{ kind: 'whole' }`; failed session → failure copy, no tap area, no "Keep this"; slow session → "Getting ready…".
 - [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement.**
+- [ ] **Step 3: Implement** using `ui.choice`, `ui.button` and the existing tokens; the overlay uses `--slate` at low opacity with a white edge line (`--signal` is reserved for the Concept badge).
 - [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(image): prepare a garment photo, asking which piece`.
+- [ ] **Step 5: Commit** `feat(ui): garment picker: tap the piece to keep`.
 
-### Task 6: Use it everywhere a photo is uploaded
+### Task 5: Use the picker on every upload path
 
 **Files:**
-- Modify: `app/scan/page.tsx` (use `prepareGarmentPhoto` with context `scan`; preload the clothing model next to `preloadBackgroundRemoval`; render `PiecePrompt`; `NoGarmentError` → its message), `lib/ui/closetClient.ts` (`uploadPhoto(file, context, ask, onStep)`; worn photo uploads `garment.jpg` + cut-out only; `cutOutSavedPhoto(garmentId, photoUrl, category)` segments first: worn → cut the largest allowed group without asking; not worn → imgly as today; segment null → leave the photo, return null), `app/closet/page.tsx` (context from `mode`; preload on open; pass category to `cutOutSavedPhoto`), `components/MadeThis.tsx` (context `made`; preload on open)
-- Test: `tests/ui/ScanCapture.test.tsx`, `tests/ui/closetClient.test.ts` (create), `tests/components/MadeThis.test.tsx` (extend or create)
+- Modify: `app/scan/page.tsx`, `lib/ui/closetClient.ts`, `app/closet/page.tsx`, `components/MadeThis.tsx`
+- Test: the scan page test (`tests/ui/ScanCapture.test.tsx` or a new `tests/ui/scanPicker.test.tsx`), `tests/ui/closetClient.test.ts` (create), `tests/components/MadeThis.test.tsx` (create or extend), `tests/ui/closetForm.test.tsx` (create)
 
 **Interfaces:**
-- Consumes: Task 5 `prepareGarmentPhoto`, `Ask`, `PiecePrompt`, `NoGarmentError`; Task 4 `preloadClothesModel`.
+- Consumes: Task 4 `GarmentPicker`, `PickResult`; Task 3 `preloadSam`.
+- Produces: `uploadPhoto(file: File, pick: Exclude<PickResult, { kind: 'cancel' }>, onStep?, opts?: { cutoutOnly?: boolean }): Promise<UploadedPhoto>` — `garment`: uploads `<id>.jpg` = `garmentJpeg` and `<id>-cutout.png` = `cutout` (only the PNG with `cutoutOnly`), never the original; `whole`: today's behaviour. `UploadedPhoto` unchanged (`imagePath`, `cutoutPath`, `paths`; with `cutoutOnly`, `imagePath` = `cutoutPath`).
+- Scan page: after `prepareImage`, render `GarmentPicker`; `garment` → upload the two files and `analyze({ imagePath, cutoutPath, imageHash: pick.hash })`; `whole` → today's flow (imgly); `cancel` → back to choosing a photo, nothing uploaded. Call `preloadSam()` after `preloadBackgroundRemoval()`.
+- Closet form and MadeThis: open `GarmentPicker` when a file is picked; keep the `PickResult` in state; "Save" disabled until there is a result; `cancel` clears the file input. Call `preloadSam()` when the form opens. MadeThis uses `cutoutOnly`.
 
-- [ ] **Step 1: Failing tests:** scan: a worn photo with two garments shows the chips, picking one uploads exactly two objects (`<id>.jpg` = garment JPEG, `<id>-cutout.png`) and posts `imageHash` = the garment hash; cancelling uploads nothing and re-enables the form. closetClient: worn photo → `paths` has no original; `uploadPhoto` passes `clothing`/`accessory` through; `cutOutSavedPhoto` on a worn photo cuts the largest allowed group; segment failure → returns null and uploads nothing. MadeThis: a worn remake photo uses context `made`.
+- [ ] **Step 1: Failing tests:** scan — "Keep this" uploads exactly two objects (garment JPEG, PNG) and analyzes with `pick.hash`; "Use the whole photo" uploads the original and the imgly cut-out as today; "Choose another photo" uploads nothing. closetClient — `garment` paths contain no original; `cutoutOnly` uploads one PNG. Closet form — Save disabled while the picker is open; after "Keep this" Save posts the garment paths. MadeThis — a kept garment uploads only the PNG.
 - [ ] **Step 2: Run** → FAIL.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `npx vitest run` → PASS; `npx tsc --noEmit -p .`; `npm run build` → PASS.
-- [ ] **Step 5: Commit** `feat: worn photos keep only the garment on scan, closet and I made this`.
+- [ ] **Step 4: Run** `npx vitest run`, `npx tsc --noEmit -p .`, `npm run build` → all pass.
+- [ ] **Step 5: Commit** `feat: worn photos keep only the tapped garment on scan, closet and I made this`.
 
-### Task 7: The scan reads the outer layer
+### Task 6: The scan reads the outer layer
 
-**Files:**
-- Modify: `lib/ai/prompts.ts` (`VISION_PROMPT`)
-- Test: `tests/ai/visionFibre.test.ts` (or a new `tests/ai/visionPrompt.test.ts`)
+**Files:** Modify `lib/ai/prompts.ts` (`VISION_PROMPT`); Test `tests/ai/visionFibre.test.ts`.
 
-- [ ] **Step 1: Failing test:** `VISION_PROMPT` contains the rule "When garments are layered, describe only the outermost, most visible garment" (type, fabric, fibre and colours of that piece only).
-- [ ] **Step 2: Run** → FAIL. **Step 3:** add the rule. **Step 4:** run `tests/ai` → PASS.
+- [ ] **Step 1: Failing test:** `VISION_PROMPT` contains "When garments are layered, describe only the outermost, most visible garment".
+- [ ] **Step 2: Run** → FAIL. **Step 3:** add the rule. **Step 4:** `npx vitest run tests/ai` → PASS.
 - [ ] **Step 5: Commit** `feat(vision): layered garments read as the outer piece`.
 
-### Task 8: Tune and check on a real phone-sized photo
+### Task 7: Check on a phone-sized browser
 
-- [ ] **Step 1:** Dev server (`npm run dev -- -p 3001`), signed in. With three worn photos supplied by the owner (one top + trousers, one dress, one jacket over a tee) and the existing flat-lay fixtures: check worn detection, chips and order, the cut (no face, no skin), the hint, and that flat-lays look exactly as before. Adjust `PERSON_MIN_SHARE` / `GARMENT_MIN_SHARE` only if a photo is misjudged; record any change in the commit body.
-- [ ] **Step 2:** Time a flat-lay scan with the browser's mobile emulation (4× CPU throttle): added time ≤ about 2 s once the model is loaded. If not, switch to `Xenova/segformer_b0_clothes` and repeat; record the result.
-- [ ] **Step 3:** One real scan of a worn photo (one AI call, about $0.01) to confirm the result page shows the garment alone and the AI reads the chosen piece.
-- [ ] **Step 4: Commit** any threshold change and add a "Worn photos" note to `docs/DEMO-DAY.md` (first use downloads the model; no migration needed).
+- [ ] **Step 1:** Dev server (`npm run dev -- -p 3001`) in this worktree, signed in. With worn photos supplied by the owner (top and trousers; a jacket over a tee) and a flat-lay fixture: tap the top, the trousers, the jacket; check no face or skin in the cut-out; undo; whole photo; choose another.
+- [ ] **Step 2:** Mobile emulation with 4× CPU throttle and "Fast 4G": record the first download time, the photo-reading time and a tap's time in `docs/models.md`; a second visit loads from cache.
+- [ ] **Step 3:** One real scan of a kept garment (one AI call, about $0.01): the result page shows the garment alone.
+- [ ] **Step 4:** Add a "Worn photos" note to `docs/DEMO-DAY.md` (first use downloads about 106 MB; no migration). **Commit** `docs: worn photo picker timings and demo notes`.
