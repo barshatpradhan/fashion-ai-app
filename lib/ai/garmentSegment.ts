@@ -77,7 +77,7 @@ export function keepMainParts(alpha: Uint8ClampedArray, w: number, h: number): U
 }
 
 /** Drop specks and crop to the garment with a small margin; null when nothing is left. */
-async function tidy(pngBytes: Buffer): Promise<Uint8Array | null> {
+export async function tidy(pngBytes: Buffer): Promise<Uint8Array | null> {
   const { data, info } = await sharp(pngBytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width: w, height: h } = info;
   const alpha = new Uint8ClampedArray(w * h);
