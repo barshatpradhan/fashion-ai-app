@@ -1,3 +1,4 @@
+import { messageForError } from '@/lib/ui/messages';
 /** Closet copy helpers (client-safe, no server imports). */
 
 /** Allowance as `GET /api/closet` sends it: `peek()` with the date serialised. */
@@ -51,4 +52,17 @@ export type ClosetFilter = 'all' | 'clothing' | 'accessory';
 /** Client-side closet filter; keeps the original order. */
 export function filterGarments<T extends { category: 'clothing' | 'accessory' }>(items: T[], f: ClosetFilter): T[] {
   return f === 'all' ? items : items.filter((i) => i.category === f);
+}
+
+/** A completion the server refused, with the message to show (final review, 2026-12-03). */
+export class CompleteError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CompleteError';
+  }
+}
+
+/** Why "Complete this piece" / "Redo" failed: out of Uploads says when one comes back; anything else says what went wrong. */
+export function completeErrorFor(status: number, json: { error?: string; nextCreditAt?: string | null }): CompleteError {
+  return new CompleteError(status === 402 ? noUploadsMessage(json.nextCreditAt) : messageForError(json.error));
 }

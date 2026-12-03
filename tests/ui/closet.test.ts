@@ -44,3 +44,16 @@ describe('allowanceLabel for looks / looks messages', () => {
     expect(looksMessage('ai_busy')).toMatch(/busy/);
   });
 });
+
+describe('completeErrorFor (final review, 2026-12-03)', () => {
+  it('turns a refused completion into a message that says why', async () => {
+    const { completeErrorFor, CompleteError, noUploadsMessage } = await import('@/lib/ui/closet');
+    const { messageForError } = await import('@/lib/ui/messages');
+    const at = new Date(Date.now() + 2 * 86_400_000).toISOString();
+    const out = completeErrorFor(402, { error: 'no_uploads', nextCreditAt: at });
+    expect(out).toBeInstanceOf(CompleteError);
+    expect(out.message).toBe(noUploadsMessage(at));
+    expect(completeErrorFor(409, { error: 'concurrent_spend' }).message).toBe(messageForError('concurrent_spend'));
+    expect(completeErrorFor(503, { error: 'ai_busy' }).message).toBe(messageForError('ai_busy'));
+  });
+});

@@ -218,3 +218,27 @@ describe('ClosetRoom: completed pieces', () => {
     }
   });
 });
+
+// Final review, 2026-12-03: the button spends an Upload, so it says so, and a refusal says why (not "try again").
+describe('ClosetRoom: completing costs an Upload', () => {
+  it('says it uses an upload, and shows the reason a completion was refused', async () => {
+    const { CompleteError } = await import('@/lib/ui/closet');
+    render(<ClosetRoom garments={[g('j', { name: 'Jeans', imageUrl: 'https://p/j.png' })]}
+      onComplete={async () => { throw new CompleteError('You have no uploads left. One comes back in 2 days.'); }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Jeans' }));
+    expect(screen.getByText('Uses 1 upload.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Complete this piece' }));
+    expect(await screen.findByText('You have no uploads left. One comes back in 2 days.')).toBeTruthy();
+  });
+
+  it('stepping to another piece while one completes does not carry its busy state or error over', async () => {
+    const onComplete = vi.fn(() => new Promise<void>(() => {}));
+    render(<ClosetRoom garments={[g('a', { name: 'Jeans', imageUrl: 'https://p/a.png' }), g('b', { name: 'Trousers', imageUrl: 'https://p/b.png' })]} onComplete={onComplete} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Jeans' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Complete this piece' }));
+    expect(screen.getByRole('button', { name: 'Completing…' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next piece' }));
+    const dialog = screen.getByRole('dialog', { name: 'Trousers' });
+    expect((within(dialog).getByRole('button', { name: 'Complete this piece' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ensureSession } from '@/lib/db/browser';
 import { UnsupportedImageError } from '@/lib/image/prepare';
 import { MESSAGES, messageForError } from '@/lib/ui/messages';
-import { filterGarments, noUploadsMessage, type AllowanceView, type ClosetFilter } from '@/lib/ui/closet';
+import { filterGarments, noUploadsMessage, type AllowanceView, type ClosetFilter, completeErrorFor } from '@/lib/ui/closet';
 import { cutOutSavedPhoto, postCloset, removeUploaded, uploadPhoto } from '@/lib/ui/closetClient';
 import type { PickedPhoto } from '@/lib/image/garmentUpload';
 import { PhotoField } from '@/components/PhotoField';
@@ -152,8 +152,8 @@ export default function ClosetPage() {
 
   /** "Complete this piece" / "Redo" (owner, 2026-12-03): the AI draws the piece whole; spends one Upload. */
   async function onComplete(id: string) {
-    const r = await postCloset({ action: 'complete', garmentId: id });
-    if (r.status !== 200) throw new Error(r.json.error ?? 'server_error');
+    const r = await postCloset<{ nextCreditAt?: string | null }>({ action: 'complete', garmentId: id });
+    if (r.status !== 200) throw completeErrorFor(r.status, r.json);
     setNotice('Piece completed.');
     await refresh();
   }

@@ -4,6 +4,7 @@ import type { ClosetGarment } from '@/lib/db/closet';
 import { humanize } from '@/lib/ui/result';
 import { roomSections, sectionFor, type RoomGroup, type RoomSection } from '@/lib/ui/closetRoom';
 import { realSize } from '@/lib/ui/garmentSize';
+import { CompleteError } from '@/lib/ui/closet';
 import { Badge } from './Badge';
 import { ClothImage } from './ClothImage';
 import ui from './ui.module.css';
@@ -123,6 +124,7 @@ export function ClosetRoom({ garments, onDelete, onComplete }: Props) {
 
       {open ? (
         <ZoomedPiece
+          key={open.id}
           piece={open}
           place={order.indexOf(open) + 1}
           total={order.length}
@@ -186,8 +188,8 @@ function ZoomedPiece({ piece, place, total, closeRef, onClose, onStep, onDelete,
     try {
       await onComplete(piece.id);
       setShowPhoto(false);
-    } catch {
-      setCompleteError('We could not complete this piece. Please try again.');
+    } catch (err) {
+      setCompleteError(err instanceof CompleteError ? err.message : 'We could not complete this piece. Please try again.');
     } finally {
       setCompleting(false);
     }
@@ -256,6 +258,7 @@ function ZoomedPiece({ piece, place, total, closeRef, onClose, onStep, onDelete,
             <button type="button" className={ui.choice} onClick={() => void complete()} disabled={completing}>
               {completing ? 'Completing…' : piece.completeUrl ? 'Redo' : 'Complete this piece'}
             </button>
+            <span className={ui.hint}>Uses 1 upload.</span>
           </div>
         ) : null}
         {completeError ? <p className={ui.note} role="alert">{completeError}</p> : null}
