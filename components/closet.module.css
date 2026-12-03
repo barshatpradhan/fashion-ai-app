@@ -1,4 +1,4 @@
-/* Closet: a clothing rail (reference video 2). Pieces hang from a rod; hover lifts one; choosing one
+/* Closet: a row of pieces (reference video 2), with no rod or hangers; hover lifts one; choosing one
    brings it forward and softens the rest. Only transform, filter and opacity move. */
 
 /* Filter + allowance beside the page head. */
@@ -46,31 +46,6 @@
 .railWrap {
   position: relative;
 }
-
-/* A thin steel rod across the whole width, with round end stops. */
-.rod {
-  position: absolute;
-  top: 10px;
-  left: 0;
-  right: 0;
-  height: 3px;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(180deg, var(--rail-light), var(--rail-dark));
-}
-
-.rod::before,
-.rod::after {
-  content: '';
-  position: absolute;
-  top: -4px;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: var(--rail-dark);
-}
-
-.rod::before { left: -2px; }
-.rod::after { right: -2px; }
 
 /* Pieces hang close together, side-on. One that is hovered or focused turns to face you and takes room. */
 .rail {
@@ -130,13 +105,6 @@
   outline: none;
 }
 
-.hook {
-  width: 34px;
-  height: 22px;
-  color: var(--rail-dark);
-  flex: none;
-}
-
 /* The figure is wider than its slot: it overflows both sides evenly and is turned edge-on. */
 .figure {
   display: grid;
@@ -163,10 +131,6 @@
   transform: rotateY(0deg) translateZ(40px);
 }
 
-.piece:focus-visible .hook {
-  color: var(--deep);
-}
-
 .piece:focus-visible .figure {
   outline: 2px solid var(--deep);
   outline-offset: 4px;
@@ -181,10 +145,10 @@
   border: 1px solid var(--ice);
 }
 
-/* Badges sit just under the hook. Concept always shows; the other flags only once the piece faces you. */
+/* Badges sit at the top of the piece. Concept always shows; the other flags only once the piece faces you. */
 .flags {
   position: absolute;
-  top: 26px;
+  top: 4px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -274,11 +238,6 @@
   flex-direction: column;
   align-items: center;
   mix-blend-mode: multiply; /* a photo's white drops out over the blurred rail */
-}
-
-.detailFigure .hook {
-  width: 48px;
-  height: 30px;
 }
 
 .detailFigure img {

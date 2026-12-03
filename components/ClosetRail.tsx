@@ -17,7 +17,7 @@ type Props = {
 };
 
 /**
- * The clothing rail (reference videos 2 and 3). Pieces hang side-on along a full-width rod; hover or
+ * The clothing rail (reference videos 2 and 3). Pieces stand side-on in a row; hover or
  * keyboard focus turns one to face you and names it under the rail. Choosing it (click, Enter or Space)
  * blurs the rail and opens the piece large beside its details. Arrow keys move along, Escape or Close lets go.
  */
@@ -81,7 +81,6 @@ export function ClosetRail({ garments, label, variant = 'current', onDelete }: P
   return (
     <div className={`${c.stage} ${variant === 'past' ? c.past : ''}`} data-open={active ? 'true' : undefined}>
       <div className={c.railWrap}>
-        <div className={c.rod} aria-hidden="true" />
         <ul className={c.rail} aria-label={label} data-focused={active ? 'true' : 'false'}>
           {garments.map((g, i) => (
             <li key={g.id} className={c.slot}>
@@ -99,7 +98,6 @@ export function ClosetRail({ garments, label, variant = 'current', onDelete }: P
                 onFocus={() => setHoverId(g.id)}
                 onBlur={() => setHoverId((h) => (h === g.id ? null : h))}
               >
-                <Hook />
                 <span className={c.figure}>
                   {g.imageUrl ? (
                     <ClothImage src={g.imageUrl} loading="lazy" />
@@ -125,7 +123,6 @@ export function ClosetRail({ garments, label, variant = 'current', onDelete }: P
         <section id={detailId} className={c.detail} aria-label={`${active.name} details`}>
           <span className={c.ghost} aria-hidden="true">{humanize(active.tags[0] ?? active.category)}</span>
           <div className={c.detailFigure}>
-            <Hook />
             {active.imageUrl ? (
               <ClothImage src={active.imageUrl} />
             ) : (
@@ -185,12 +182,3 @@ export function ClosetRail({ garments, label, variant = 'current', onDelete }: P
   );
 }
 
-/** A small hook and shoulder bar: the hanger shows only above the garment, as on a real rail. */
-function Hook() {
-  return (
-    <svg className={c.hook} viewBox="0 0 40 26" fill="none" aria-hidden="true">
-      <path d="M20 12c0-2.6 2.2-3.6 2.2-6A2.2 2.2 0 0 0 20 3.8 2.2 2.2 0 0 0 17.8 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M20 12 5 22h30L20 12Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-    </svg>
-  );
-}

@@ -215,24 +215,17 @@
 
 .flag {
   position: absolute;
-  top: 28px;
+  top: 8px;
   left: 50%;
   transform: translateX(-50%);
   pointer-events: none;
 }
 
-.hook {
-  width: 30px;
-  height: 20px;
-  flex: none;
-  color: var(--rail-dark);
-}
-
-/* The rail: a long dark rod with round end caps; pieces hang front-facing, close together, and the rail
+/* The rail section: clothes stand front-facing, close together, with no rod or hangers, and the row
    scrolls sideways with no visible scrollbar. */
 .rail {
   gap: var(--space-2);
-  padding: 14px var(--space-4) 0;
+  padding: 0 var(--space-4);
   overflow-x: auto;
   scrollbar-width: none;
   scroll-snap-type: x proximity;
@@ -242,24 +235,8 @@
   display: none;
 }
 
-.rail::before {
-  content: '';
-  position: absolute;
-  top: 12px;
-  left: var(--space-2);
-  right: var(--space-2);
-  min-width: calc(100% - var(--space-4));
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--slate);
-}
-
 .rail .spot {
   scroll-snap-align: center;
-}
-
-.rail .figure {
-  margin-top: -6px;
 }
 
 /* The shelf: wooden-style cubbies, one accessory each (tokens only: soft surface, sunk well, hairline). */
@@ -383,11 +360,6 @@
   flex-direction: column;
   align-items: center;
   mix-blend-mode: multiply;
-}
-
-.zoomFigure .hook {
-  width: 44px;
-  height: 28px;
 }
 
 .zoomFigure img {

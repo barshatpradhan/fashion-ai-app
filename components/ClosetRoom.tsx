@@ -101,7 +101,6 @@ export function ClosetRoom({ garments, onDelete }: Props) {
                       onFocus={() => setHover((h) => ({ ...h, [s.key]: g.id }))}
                       onBlur={() => setHover((h) => ({ ...h, [s.key]: h[s.key] === g.id ? undefined : h[s.key] }))}
                     >
-                      {s.key === 'rail' ? <Hook /> : null}
                       <span className={r.figure} data-testid="piece-figure" style={sizeVars(g)}>
                         {g.imageUrl ? <ClothImage src={g.imageUrl} loading="lazy" /> : <span className={r.placeholder} />}
                       </span>
@@ -198,7 +197,6 @@ function ZoomedPiece({ piece, place, total, closeRef, onClose, onStep, onDelete 
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
         </button>
         <div className={r.zoomFigure}>
-          {sectionFor(piece) === 'rail' ? <Hook /> : null}
           {piece.imageUrl ? <ClothImage src={piece.imageUrl} /> : <span className={r.placeholder} />}
           {piece.imageKind === 'concept' ? <Badge variant="concept" className={r.zoomFlag} /> : null}
         </div>
@@ -248,15 +246,5 @@ function ZoomedPiece({ piece, place, total, closeRef, onClose, onStep, onDelete 
         ) : null}
       </div>
     </div>
-  );
-}
-
-/** A small hook and shoulder bar above a hanging piece. */
-function Hook() {
-  return (
-    <svg className={r.hook} viewBox="0 0 40 26" fill="none" aria-hidden="true">
-      <path d="M20 12c0-2.6 2.2-3.6 2.2-6A2.2 2.2 0 0 0 20 3.8 2.2 2.2 0 0 0 17.8 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M20 12 5 22h30L20 12Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-    </svg>
   );
 }
