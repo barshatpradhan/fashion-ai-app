@@ -36,8 +36,27 @@ describe('completeGarment', () => {
     expect(COMPLETE_PROMPT).toMatch(/no people, no hands, no hangers, no text/);
   });
 
-  it('is null when drawing fails, nothing is cut out, or the AI takes too long', async () => {
+  // Live, 2026-12-03: SAM timed out on a denim jacket and the paid drawing was thrown away ("stylist is busy").
+  it('when the cut fails, keeps the drawing by removing its plain white background', async () => {
+    // A white square with a navy jacket-sized block in the middle, white inside it too (a collar), as the AI draws it.
+    const drawn = new Uint8Array(await sharp({ create: { width: 1024, height: 1024, channels: 3, background: '#ffffff' } })
+      .composite([
+        { input: await sharp({ create: { width: 400, height: 500, channels: 3, background: '#1f2a44' } }).png().toBuffer(), left: 312, top: 262 },
+        { input: await sharp({ create: { width: 60, height: 60, channels: 3, background: '#ffffff' } }).png().toBuffer(), left: 482, top: 482 },
+      ]).png().toBuffer());
+    const out = await completeGarment(await cutout(), 'Denim jacket', { draw: async () => drawn, cut: async () => null });
+    expect(out).not.toBeNull();
+    const { data, info } = await sharp(Buffer.from(out!)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const alphaAt = (x: number, y: number) => data[(y * info.width + x) * 4 + 3];
+    expect(info.width).toBeGreaterThanOrEqual(400);
+    expect(info.width).toBeLessThan(500);
+    expect(alphaAt(0, 0)).toBe(0); // the white background is gone
+    expect(alphaAt(Math.floor(info.width / 2), Math.floor(info.height / 2))).toBe(255); // white inside the garment stays
+  });
+
+  it('is null when drawing fails, nothing is left after the cut, or the AI takes too long', async () => {
     expect(await completeGarment(await cutout(), 'Jeans', { draw: async () => { throw new Error('busy'); }, cut: vi.fn() })).toBeNull();
+    // An all-white drawing: SAM finds nothing and nothing is left once the white is removed.
     expect(await completeGarment(await cutout(), 'Jeans', { draw: async () => white(), cut: async () => null })).toBeNull();
     expect(await completeGarment(await cutout(), 'Jeans', { draw: () => new Promise<Uint8Array>(() => {}), cut: vi.fn(), timeoutMs: 10 })).toBeNull();
   });
