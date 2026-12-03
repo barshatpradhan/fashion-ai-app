@@ -26,6 +26,7 @@ export const OPENAI_VISION_SCHEMA = closed({
   condition_notes: str,
   visible_techniques: strList,
   tags: { type: 'array', items: { type: 'string', enum: [...new Set([...NAMED_STYLES, ...GENERIC_TAGS])] } },
+  incomplete: { type: 'boolean' },
   named_styles: { type: 'array', items: closed({ style: { type: 'string', enum: [...NAMED_STYLES] }, confidence: { type: 'number' } }) },
 });
 

@@ -9,7 +9,8 @@ async function currentUserId(): Promise<string | null> {
   return data?.user?.id ?? null;
 }
 
-/** Adding a photo cuts the garment out on the server (SAM 3, up to 20 s); shoes are also drawn facing the front (~10 s). */
+/** Adding a photo cuts the garment out on the server (SAM 3, up to 20 s); shoes are drawn facing the front (~10 s), and an
+ * incomplete piece is drawn whole (capped at 45 s, lib/ai/garmentComplete.ts). */
 export const maxDuration = 60;
 
 export async function GET() {

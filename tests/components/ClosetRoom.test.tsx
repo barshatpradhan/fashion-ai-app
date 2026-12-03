@@ -157,3 +157,88 @@ describe('ClosetRoom: motion', () => {
     expect(css).toMatch(/prefers-reduced-motion[^{]*\{[^]*?\.world[^{]*\{[^}]*transition:\s*none/);
   });
 });
+
+// Owner, 2026-12-03: a piece with part of it missing from view shows its AI-completed picture in the closet; the
+// zoomed view says so, can show the real photo, and offers "Complete this piece" / "Redo".
+describe('ClosetRoom: completed pieces', () => {
+  const imgSrcs = (el: HTMLElement) => [...el.querySelectorAll('img')].map((i) => i.getAttribute('src'));
+  const open = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+  it('the room shows the completed picture when there is one, else the photo', () => {
+    render(<ClosetRoom garments={[
+      g('j', { name: 'Jeans', imageUrl: 'https://p/j.png', completeUrl: 'https://p/j-complete.png' }),
+      g('t', { name: 'Tee', imageUrl: 'https://p/t.png' }),
+    ]} />);
+    expect(imgSrcs(screen.getByRole('region', { name: 'Rail' }))).toEqual(['https://p/j-complete.png', 'https://p/t.png']);
+  });
+
+  it('the zoomed view labels a completed piece, toggles to the real photo, and can redo', async () => {
+    const onComplete = vi.fn(async () => {});
+    render(<ClosetRoom garments={[g('j', { name: 'Jeans', imageUrl: 'https://p/j.png', completeUrl: 'https://p/j-complete.png' })]} onComplete={onComplete} />);
+    open('Jeans');
+    const dialog = screen.getByRole('dialog', { name: 'Jeans' });
+    expect(within(dialog).getByText('Completed by AI from your photo')).toBeTruthy();
+    expect(imgSrcs(dialog)).toContain('https://p/j-complete.png');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show my photo' }));
+    expect(imgSrcs(dialog)).toContain('https://p/j.png');
+    expect(within(dialog).getByRole('button', { name: 'Show completed' })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Redo' }));
+    await waitFor(() => expect(onComplete).toHaveBeenCalledWith('j'));
+  });
+
+  it('a clothing photo piece without one offers "Complete this piece", busy while it runs', async () => {
+    let finish!: () => void;
+    const onComplete = vi.fn(() => new Promise<void>((r) => { finish = r; }));
+    render(<ClosetRoom garments={[g('j', { name: 'Jeans', imageUrl: 'https://p/j.png' })]} onComplete={onComplete} />);
+    open('Jeans');
+    const dialog = screen.getByRole('dialog', { name: 'Jeans' });
+    expect(within(dialog).queryByText('Completed by AI from your photo')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Complete this piece' }));
+    expect(onComplete).toHaveBeenCalledWith('j');
+    expect(within(dialog).getByRole('button', { name: 'Completing…' })).toBeTruthy();
+    finish();
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Complete this piece' })).toBeTruthy());
+  });
+
+  it('a failed completion says so', async () => {
+    render(<ClosetRoom garments={[g('j', { name: 'Jeans', imageUrl: 'https://p/j.png' })]} onComplete={async () => { throw new Error('ai_busy'); }} />);
+    open('Jeans');
+    fireEvent.click(screen.getByRole('button', { name: 'Complete this piece' }));
+    expect(await screen.findByText('We could not complete this piece. Please try again.')).toBeTruthy();
+  });
+
+  it('accessories, concept pieces and shoes get no complete button', () => {
+    render(<ClosetRoom garments={[
+      g('b', { category: 'accessory', name: 'Tote' }), g('c', { name: 'Cropped tee', imageKind: 'concept' }), g('s', { name: 'Leather boots' }),
+    ]} onComplete={vi.fn()} />);
+    for (const name of ['Tote, accessory', 'Cropped tee, concept image', 'Leather boots']) {
+      open(name);
+      expect(screen.queryByRole('button', { name: 'Complete this piece' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    }
+  });
+});
+
+// Final review, 2026-12-03: the button spends an Upload, so it says so, and a refusal says why (not "try again").
+describe('ClosetRoom: completing costs an Upload', () => {
+  it('says it uses an upload, and shows the reason a completion was refused', async () => {
+    const { CompleteError } = await import('@/lib/ui/closet');
+    render(<ClosetRoom garments={[g('j', { name: 'Jeans', imageUrl: 'https://p/j.png' })]}
+      onComplete={async () => { throw new CompleteError('You have no uploads left. One comes back in 2 days.'); }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Jeans' }));
+    expect(screen.getByText('Uses 1 upload.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Complete this piece' }));
+    expect(await screen.findByText('You have no uploads left. One comes back in 2 days.')).toBeTruthy();
+  });
+
+  it('stepping to another piece while one completes does not carry its busy state or error over', async () => {
+    const onComplete = vi.fn(() => new Promise<void>(() => {}));
+    render(<ClosetRoom garments={[g('a', { name: 'Jeans', imageUrl: 'https://p/a.png' }), g('b', { name: 'Trousers', imageUrl: 'https://p/b.png' })]} onComplete={onComplete} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Jeans' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Complete this piece' }));
+    expect(screen.getByRole('button', { name: 'Completing…' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next piece' }));
+    const dialog = screen.getByRole('dialog', { name: 'Trousers' });
+    expect((within(dialog).getByRole('button', { name: 'Complete this piece' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});

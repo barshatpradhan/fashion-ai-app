@@ -602,3 +602,11 @@
     transform: none;
   }
 }
+
+/* A completed piece (owner, 2026-12-03): the note that the AI drew it, and the switch back to the photo. */
+.completed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

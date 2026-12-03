@@ -44,3 +44,19 @@ describe('LooksCarousel model', () => {
     expect(container.querySelectorAll('[data-spin="true"]').length).toBe(1);
   });
 });
+
+describe('LooksCarousel: completed pieces on the figure (owner, 2026-12-03)', () => {
+  it('a completed piece stands on the figure as its completed picture; shoes keep their own', () => {
+    const withPics = {
+      a: { ...g('a', 'Striped shirt'), imageUrl: 'https://p/a.png', completeUrl: 'https://p/a-complete.png' },
+      b: { ...g('b', 'Wide trousers'), imageUrl: 'https://p/b.png' },
+      c: { ...g('c', 'Canvas sneakers'), imageUrl: 'https://p/c.png', completeUrl: 'https://p/c-complete.png' },
+    } as Record<string, ClosetGarment>;
+    const { container } = render(<LooksCarousel looks={[{ name: 'One', garmentIds: ['a', 'b', 'c'], reason: 'r' }]} garments={withPics} onSave={async () => {}} />);
+    const srcs = [...container.querySelectorAll('img')].map((i) => i.getAttribute('src'));
+    expect(srcs).toContain('https://p/a-complete.png');
+    expect(srcs).not.toContain('https://p/a.png');
+    expect(srcs).toContain('https://p/b.png');
+    expect(srcs).not.toContain('https://p/c-complete.png');
+  });
+});
