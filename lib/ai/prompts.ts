@@ -29,7 +29,8 @@ Rules:
 - "fabric_seen_as": if the fabric is clearly NOT on the fabric list, your own short lowercase name for it (no brand), and put the closest listed fabric in "fabric_guess"; otherwise an empty string.
 - "named_styles": each "style" must be ONLY one of: ${NAMED_STYLES.join(', ')} (lowercase, exactly as listed), with a "confidence" from 0 to 1. Omit styles you do not see.
 - "colors": every visible colour with a "#rrggbb" hex.
-Return JSON with keys: is_garment (boolean), image_quality (clear|blurry|too_dark), garment_type (string), category (top|bottom|dress|outerwear|accessory|other), parts (object of part name to short description), pattern (string), colors ([{name, hex}]), fabric_guess ({value, confidence 0-1, alternatives[]}), fibre_guess ({value, confidence 0-1, alternatives[]}), fabric_seen_as (string), condition_notes (string), visible_techniques (string[]), tags (string[]), named_styles ([{style, confidence}]).`;
+- "incomplete": true if part of the garment is missing from view: cut off by the photo's edge, hidden behind arms, hands or another garment, or chopped; otherwise false.
+Return JSON with keys: is_garment (boolean), image_quality (clear|blurry|too_dark), garment_type (string), category (top|bottom|dress|outerwear|accessory|other), parts (object of part name to short description), pattern (string), colors ([{name, hex}]), fabric_guess ({value, confidence 0-1, alternatives[]}), fibre_guess ({value, confidence 0-1, alternatives[]}), fabric_seen_as (string), condition_notes (string), visible_techniques (string[]), tags (string[]), incomplete (boolean), named_styles ([{style, confidence}]).`;
 
 export const CARE_PROMPT = `Read the care label in this photo. Return JSON {"is_label": boolean, "composition": [{"fibre": string, "percent": number|null}], "text": string}.
 "is_label" is false if the photo is not a garment's care or content label (or nothing on it can be read); then "composition" is [].

@@ -115,3 +115,29 @@ describe('image_quality', () => {
     expect(VISION_RESPONSE_SCHEMA.properties.image_quality.enum).toEqual(['clear', 'blurry', 'too_dark']);
   });
 });
+
+// Owner, 2026-12-03: pieces with parts missing from view (cut off, or hidden by arms or another garment) are
+// completed by AI for the closet and WOS; the scan says which ones.
+describe('incomplete', () => {
+  it('reads true and "true" as true', () => {
+    expect(parseVision({ ...valid, incomplete: true }).incomplete).toBe(true);
+    expect(parseVision({ ...valid, incomplete: 'TRUE' }).incomplete).toBe(true);
+  });
+
+  it('reads a missing key, null or anything else as false (older scans never asked)', () => {
+    expect(parseVision(valid).incomplete).toBe(false);
+    expect(parseVision({ ...valid, incomplete: null }).incomplete).toBe(false);
+    expect(parseVision({ ...valid, incomplete: 'maybe' }).incomplete).toBe(false);
+  });
+
+  it('is asked for in both providers\' JSON schemas and in the prompt', async () => {
+    const { OPENAI_VISION_SCHEMA } = await import('@/lib/ai/schemas');
+    const { VISION_PROMPT } = await import('@/lib/ai/prompts');
+    expect(OPENAI_VISION_SCHEMA.properties.incomplete).toEqual({ type: 'boolean' });
+    expect(OPENAI_VISION_SCHEMA.required).toContain('incomplete');
+    expect(VISION_RESPONSE_SCHEMA.properties.incomplete).toEqual({ type: 'boolean' });
+    expect(VISION_RESPONSE_SCHEMA.required).toContain('incomplete');
+    expect(VISION_PROMPT).toMatch(/"incomplete"/);
+    expect(VISION_PROMPT).toMatch(/hidden behind arms, hands or another garment/);
+  });
+});

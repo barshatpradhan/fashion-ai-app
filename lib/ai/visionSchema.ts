@@ -129,6 +129,9 @@ export const visionSchema = z
       const q = typeof v === 'string' ? lc(v) : '';
       return (IMAGE_QUALITIES as readonly string[]).includes(q) ? (q as ImageQuality) : 'clear';
     }),
+    // Part of the garment is missing from view (cut off, or hidden by arms or another garment). Absent on scans
+    // stored before 2026-12-03: those read as false.
+    incomplete: z.unknown().optional().transform((v) => v === true || (typeof v === 'string' && lc(v) === 'true')),
     named_styles: z.unknown().transform((v) => {
       if (!Array.isArray(v)) return [] as { style: string; confidence: number }[];
       return v.flatMap((s) => {
@@ -142,7 +145,7 @@ export const visionSchema = z
 
 export type FibreGuess = { value: string; confidence: number; alternatives: string[] };
 
-export type VisionResult = Omit<z.infer<typeof visionSchema>, 'named_styles' | 'image_quality' | 'fibre_guess' | 'fabric_seen_as'> & {
+export type VisionResult = Omit<z.infer<typeof visionSchema>, 'named_styles' | 'image_quality' | 'fibre_guess' | 'fabric_seen_as' | 'incomplete'> & {
   /** Set on scans from 2026-11-30; value '' when the AI's fibre was not on the list. */
   fibre_guess?: FibreGuess;
   /** The AI's own name for an off-list fabric ('' when on the list); absent on older scans. */
@@ -150,6 +153,8 @@ export type VisionResult = Omit<z.infer<typeof visionSchema>, 'named_styles' | '
   named_styles: { style: (typeof NAMED_STYLES)[number]; confidence: number }[];
   /** Always set by parseVision; absent on scans stored before the field existed (read as clear). */
   image_quality?: ImageQuality;
+  /** Always set by parseVision (false on scans stored before 2026-12-03): part of the garment is missing from view. */
+  incomplete?: boolean;
 };
 
 /** JSON Schema sent to Gemini (responseJsonSchema) so the model returns the right shape in the first place. */
@@ -188,6 +193,7 @@ export const VISION_RESPONSE_SCHEMA = {
     condition_notes: { type: 'string' },
     visible_techniques: { type: 'array', items: { type: 'string' } },
     tags: { type: 'array', items: { type: 'string', enum: [...tagSet] } },
+    incomplete: { type: 'boolean' },
     named_styles: {
       type: 'array',
       items: {
@@ -199,7 +205,7 @@ export const VISION_RESPONSE_SCHEMA = {
   },
   required: [
     'is_garment', 'image_quality', 'garment_type', 'category', 'parts', 'pattern', 'colors', 'fabric_guess',
-    'fibre_guess', 'fabric_seen_as', 'condition_notes', 'visible_techniques', 'tags', 'named_styles',
+    'fibre_guess', 'fabric_seen_as', 'condition_notes', 'visible_techniques', 'tags', 'incomplete', 'named_styles',
   ],
 } as const;
 
