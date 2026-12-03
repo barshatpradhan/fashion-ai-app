@@ -88,6 +88,10 @@ function world(opts: { profile?: Partial<Profile>; gate?: RecipeGate } = {}) {
       const g = garments.get(id)!;
       garments.set(id, { ...g, cutoutPath: path });
     }),
+    setComplete: vi.fn(async (id: string, path: string | null) => {
+      const g = garments.get(id)!;
+      garments.set(id, { ...g, completePath: path });
+    }),
     insertActivity: vi.fn(async (userId: string, kind, garmentId: string | null) => { activity.push({ userId, kind, garmentId }); }),
     clearScanImages: vi.fn(async (scanId: string) => {
       const s = scans.get(scanId)!;
@@ -586,5 +590,117 @@ describe('upcycled flag survives deleting the original', () => {
     const w = world();
     const made = w.addGarment({ sourceGarmentId: null, recipeId: 'r1' });
     expect(toGarment(made).isUpcycled).toBe(true);
+  });
+});
+
+// Owner, 2026-12-03: pieces with part of the garment missing from view (cut off, or hidden by arms or a top) are
+// completed by AI for the closet and WOS: automatically when the scan says so, or with "Complete this piece".
+describe('complete: an AI-completed picture for incomplete pieces', () => {
+  const DONE = new Uint8Array([5, 5]);
+  const setup = (over: Parameters<typeof world>[0] = {}) => {
+    const w = world(over);
+    const upload = vi.fn(async () => {});
+    w.deps.repo = { ...w.deps.repo, upload, download: vi.fn(async () => new Uint8Array([8])) };
+    w.deps.complete = vi.fn(async () => DONE);
+    return { w, upload };
+  };
+  const only = (w: ReturnType<typeof world>) => [...w.garments.values()][0];
+
+  it('save_scan completes a piece whose scan says part of it is missing', async () => {
+    const { w, upload } = setup();
+    w.addScan('scan-1', { vision: vision({ incomplete: true }) });
+    expect((await post(w, { action: 'save_scan', scanId: 'scan-1' })).status).toBe(200);
+    expect(w.deps.complete).toHaveBeenCalledWith(new Uint8Array([8]), 'Shirt');
+    expect(w.deps.repo.download).toHaveBeenCalledWith(`${U}/scan-1-cutout.png`);
+    const g = only(w);
+    expect(g.completePath).toMatch(new RegExp(`^${U}/.+-complete\\.png$`));
+    expect(upload).toHaveBeenCalledWith(g.completePath, DONE, 'image/png');
+  });
+
+  it('save_scan leaves a whole piece, and a scan from before the question, as the real photo', async () => {
+    const { w } = setup();
+    w.addScan('scan-1', { vision: vision({ incomplete: false }) });
+    w.addScan('scan-2');
+    await post(w, { action: 'save_scan', scanId: 'scan-1' });
+    await post(w, { action: 'save_scan', scanId: 'scan-2' });
+    expect(w.deps.complete).not.toHaveBeenCalled();
+    expect([...w.garments.values()].every((g) => (g.completePath ?? null) === null)).toBe(true);
+  });
+
+  it('save_scan still saves the piece when completion fails', async () => {
+    const { w } = setup();
+    w.deps.complete = vi.fn(async () => null);
+    w.addScan('scan-1', { vision: vision({ incomplete: true }) });
+    expect((await post(w, { action: 'save_scan', scanId: 'scan-1' })).status).toBe(200);
+    expect(only(w).completePath ?? null).toBeNull();
+  });
+
+  it('save_scan never completes shoes', async () => {
+    const { w } = setup();
+    w.addScan('scan-1', { vision: vision({ incomplete: true, garment_type: 'sneakers', tags: ['sneakers'] }) });
+    await post(w, { action: 'save_scan', scanId: 'scan-1' });
+    expect(w.deps.complete).not.toHaveBeenCalled();
+  });
+
+  it('"complete" draws a clothing photo piece, stores it and spends one Upload', async () => {
+    const { w, upload } = setup({ profile: { upload: { freeUsed: 3, credits: 0, refillAt: null } } });
+    const g = w.addGarment({ name: 'Jeans', cutoutPath: `${U}/j.png`, imagePath: `${U}/j.jpg` });
+    const r = await post(w, { action: 'complete', garmentId: g.id });
+    expect(r).toEqual({ status: 200, body: { garmentId: g.id } });
+    expect(w.deps.complete).toHaveBeenCalledWith(new Uint8Array([8]), 'Jeans');
+    expect(w.garments.get(g.id)!.completePath).toMatch(new RegExp(`^${U}/.+-complete\\.png$`));
+    expect(upload).toHaveBeenCalledWith(w.garments.get(g.id)!.completePath, DONE, 'image/png');
+    expect(w.profile.upload.freeUsed).toBe(4);
+  });
+
+  it('"complete" again replaces the old drawing, and removes it only after the new one is stored', async () => {
+    const { w } = setup();
+    const g = w.addGarment({ name: 'Jeans', cutoutPath: `${U}/j.png`, completePath: `${U}/old-complete.png` });
+    await post(w, { action: 'complete', garmentId: g.id });
+    const now = w.garments.get(g.id)!.completePath;
+    expect(now).not.toBe(`${U}/old-complete.png`);
+    expect(w.deps.repo.removeObjects).toHaveBeenCalledWith([`${U}/old-complete.png`]);
+    const setOrder = (w.deps.repo.setComplete as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0];
+    const removeOrder = (w.deps.repo.removeObjects as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0];
+    expect(setOrder).toBeLessThan(removeOrder);
+  });
+
+  it('a failed redo keeps the old drawing, removes nothing and gives the Upload back', async () => {
+    const { w } = setup({ profile: { upload: { freeUsed: 3, credits: 0, refillAt: null } } });
+    w.deps.complete = vi.fn(async () => null);
+    const g = w.addGarment({ name: 'Jeans', cutoutPath: `${U}/j.png`, completePath: `${U}/old-complete.png` });
+    const r = await post(w, { action: 'complete', garmentId: g.id });
+    expect(r.status).toBe(503);
+    expect(w.garments.get(g.id)!.completePath).toBe(`${U}/old-complete.png`);
+    expect(w.deps.repo.removeObjects).not.toHaveBeenCalled();
+    expect(w.profile.upload.freeUsed).toBe(3);
+  });
+
+  it('"complete" is refused for someone else\'s piece, accessories, concept pieces and shoes, at no cost', async () => {
+    const { w } = setup({ profile: { upload: { freeUsed: 3, credits: 0, refillAt: null } } });
+    const theirs = w.addGarment({ userId: OTHER, cutoutPath: `${OTHER}/t.png` });
+    const acc = w.addGarment({ category: 'accessory', name: 'Tote', tags: ['bag'], cutoutPath: `${U}/a.png` });
+    const concept = w.addGarment({ imageKind: 'concept', cutoutPath: `${U}/c.png` });
+    const shoe = w.addGarment({ name: 'Sneakers', tags: ['sneakers'], cutoutPath: `${U}/s.png` });
+    expect((await post(w, { action: 'complete', garmentId: theirs.id })).status).toBe(404);
+    for (const g of [acc, concept, shoe]) expect((await post(w, { action: 'complete', garmentId: g.id })).status).toBe(400);
+    expect(w.deps.complete).not.toHaveBeenCalled();
+    expect(w.profile.upload.freeUsed).toBe(3);
+  });
+
+  it('deleting a completed piece removes its drawing too', async () => {
+    const { w } = setup();
+    const g = w.addGarment({ cutoutPath: `${U}/j.png`, imagePath: `${U}/j.jpg`, completePath: `${U}/j-complete.png` });
+    await post(w, { action: 'delete', garmentId: g.id });
+    expect((w.deps.repo.removeObjects as ReturnType<typeof vi.fn>).mock.calls[0][0]).toContain(`${U}/j-complete.png`);
+  });
+
+  it('the listing gives the drawing a signed url, or null', async () => {
+    const w = world();
+    w.addGarment({ cutoutPath: `${U}/j.png`, completePath: `${U}/j-complete.png` });
+    w.addGarment({ cutoutPath: `${U}/k.png` });
+    const r = await loadCloset(U, w.deps);
+    const urls = (r.body as { garments: { completeUrl?: string | null }[] }).garments.map((g) => g.completeUrl ?? null);
+    expect(urls).toEqual(expect.arrayContaining([`https://signed/${U}/j-complete.png`, null]));
   });
 });
