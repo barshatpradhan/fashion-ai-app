@@ -150,6 +150,14 @@ export default function ClosetPage() {
     }
   }
 
+  /** "Complete this piece" / "Redo" (owner, 2026-12-03): the AI draws the piece whole; spends one Upload. */
+  async function onComplete(id: string) {
+    const r = await postCloset({ action: 'complete', garmentId: id });
+    if (r.status !== 200) throw new Error(r.json.error ?? 'server_error');
+    setNotice('Piece completed.');
+    await refresh();
+  }
+
   async function onDelete(id: string) {
     const r = await postCloset({ action: 'delete', garmentId: id });
     if (r.status !== 200) throw new Error(r.json.error ?? 'server_error');
@@ -296,7 +304,7 @@ export default function ClosetPage() {
           <div>
             {current.length ? (
               shown.length ? (
-                <ClosetRoom garments={shown} onDelete={onDelete} />
+                <ClosetRoom garments={shown} onDelete={onDelete} onComplete={onComplete} />
               ) : (
                 <p className={c.inline}>Nothing here yet. Try another filter.</p>
               )

@@ -99,8 +99,8 @@ export function ClosetRail({ garments, label, variant = 'current', onDelete }: P
                 onBlur={() => setHoverId((h) => (h === g.id ? null : h))}
               >
                 <span className={c.figure}>
-                  {g.imageUrl ? (
-                    <ClothImage src={g.imageUrl} loading="lazy" />
+                  {g.completeUrl ?? g.imageUrl ? (
+                    <ClothImage src={(g.completeUrl ?? g.imageUrl)!} loading="lazy" />
                   ) : (
                     <span className={c.placeholder} />
                   )}
@@ -123,8 +123,8 @@ export function ClosetRail({ garments, label, variant = 'current', onDelete }: P
         <section id={detailId} className={c.detail} aria-label={`${active.name} details`}>
           <span className={c.ghost} aria-hidden="true">{humanize(active.tags[0] ?? active.category)}</span>
           <div className={c.detailFigure}>
-            {active.imageUrl ? (
-              <ClothImage src={active.imageUrl} />
+            {active.completeUrl ?? active.imageUrl ? (
+              <ClothImage src={(active.completeUrl ?? active.imageUrl)!} />
             ) : (
               <span className={c.placeholder} />
             )}

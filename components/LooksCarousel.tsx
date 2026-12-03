@@ -24,6 +24,16 @@ const lookKey = (l: Look) => `${l.name}|${l.garmentIds.join(',')}`;
  * target directly, release snaps to a whole Look, arrow keys move by one. Reduced motion jumps. Each frame
  * writes only transform, filter and opacity (plus the stacking order).
  */
+/**
+ * The picture a piece shows in WOS: its AI-completed one when there is one (owner, 2026-12-03), else its photo. Shoes
+ * keep their photo (and the figure their front view).
+ */
+function pictureOf(g: ClosetGarment | undefined): string | null {
+  if (!g) return null;
+  const shoes = slotFor(g.category, `${g.name} ${g.tags.join(' ')}`) === 'shoes';
+  return (!shoes && g.completeUrl) || g.imageUrl || null;
+}
+
 export function LooksCarousel({ looks, garments, onSave }: Props) {
   const n = looks.length;
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -185,11 +195,12 @@ export function LooksCarousel({ looks, garments, onSave }: Props) {
             <ModelFigure
               pieces={look.garmentIds.map((id) => {
                 const g = garments[id];
+                const slot = slotFor(g?.category ?? 'clothing', `${g?.name ?? ''} ${(g?.tags ?? []).join(' ')}`);
                 return {
                   id,
-                  slot: slotFor(g?.category ?? 'clothing', `${g?.name ?? ''} ${(g?.tags ?? []).join(' ')}`),
+                  slot,
                   name: g?.name ?? 'A piece from your closet',
-                  imageUrl: g?.imageUrl ?? null,
+                  imageUrl: pictureOf(g),
                   frontUrl: g?.frontUrl ?? null,
                   concept: g?.imageKind === 'concept',
                 };
@@ -243,9 +254,9 @@ export function LooksCarousel({ looks, garments, onSave }: Props) {
               >
                 <span className={c.num} aria-hidden="true">{i + 1}</span>
                 <span className={c.thumb}>
-                  {g?.imageUrl ? (
+                  {pictureOf(g) ? (
                     // eslint-disable-next-line @next/next/no-img-element -- short-lived signed Storage URL
-                    <img src={g.imageUrl} alt="" loading="lazy" />
+                    <img src={pictureOf(g)!} alt="" loading="lazy" />
                   ) : (
                     <span className={c.placeholder} />
                   )}

@@ -10,7 +10,7 @@ import ui from './ui.module.css';
 import r from './closetRoom.module.css';
 
 type View = 'all' | RoomSection;
-type Props = { garments: ClosetGarment[]; onDelete?: (id: string) => Promise<void> };
+type Props = { garments: ClosetGarment[]; onDelete?: (id: string) => Promise<void>; onComplete?: (id: string) => Promise<void> };
 
 /**
  * The user's own pieces as a small virtual room: a rail for clothes, cubbies for accessories and a low shelf
@@ -18,7 +18,7 @@ type Props = { garments: ClosetGarment[]; onDelete?: (id: string) => Promise<voi
  * between the sections; "All" pulls back to see the whole wall. Choosing a piece zooms in on it beside its
  * details. Nothing about shopping: no prices, sizes or bags.
  */
-export function ClosetRoom({ garments, onDelete }: Props) {
+export function ClosetRoom({ garments, onDelete, onComplete }: Props) {
   const sections = useMemo(() => roomSections(garments), [garments]);
   /** Room order: every piece, section by section; the zoomed view's previous/next follow it. */
   const order = useMemo(() => sections.flatMap((s) => s.pieces), [sections]);
@@ -102,7 +102,7 @@ export function ClosetRoom({ garments, onDelete }: Props) {
                       onBlur={() => setHover((h) => ({ ...h, [s.key]: h[s.key] === g.id ? undefined : h[s.key] }))}
                     >
                       <span className={r.figure} data-testid="piece-figure" style={sizeVars(g)}>
-                        {g.imageUrl ? <ClothImage src={g.imageUrl} loading="lazy" /> : <span className={r.placeholder} />}
+                        {g.completeUrl ?? g.imageUrl ? <ClothImage src={(g.completeUrl ?? g.imageUrl)!} loading="lazy" /> : <span className={r.placeholder} />}
                       </span>
                       <span className={r.shadow} aria-hidden="true" />
                       {g.imageKind === 'concept' ? <Badge variant="concept" className={r.flag} /> : null}
@@ -130,6 +130,7 @@ export function ClosetRoom({ garments, onDelete }: Props) {
           onClose={close}
           onStep={step}
           onDelete={onDelete ? async (id) => { await onDelete(id); setOpenId(null); } : undefined}
+          onComplete={onComplete}
         />
       ) : null}
 
@@ -157,16 +158,40 @@ type ZoomProps = {
   piece: ClosetGarment; place: number; total: number;
   closeRef: React.RefObject<HTMLButtonElement | null>;
   onClose: () => void; onStep: (by: number) => void; onDelete?: (id: string) => Promise<void>;
+  onComplete?: (id: string) => Promise<void>;
 };
 
+/** Only clothing photo pieces that hang on the rail (not shoes, accessories or concept pictures) can be completed. */
+const completable = (p: ClosetGarment) => p.category === 'clothing' && p.imageKind === 'photo' && sectionFor(p) === 'rail';
+
 /** The chosen piece, large, with previous/next beside it and a detail card; the room fades behind. */
-function ZoomedPiece({ piece, place, total, closeRef, onClose, onStep, onDelete }: ZoomProps) {
+function ZoomedPiece({ piece, place, total, closeRef, onClose, onStep, onDelete, onComplete }: ZoomProps) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const pad = (n: number) => String(n).padStart(2, '0');
 
-  useEffect(() => { setConfirming(false); setDeleteError(null); }, [piece.id]);
+  const [showPhoto, setShowPhoto] = useState(false);
+  const [completing, setCompleting] = useState(false);
+  const [completeError, setCompleteError] = useState<string | null>(null);
+
+  useEffect(() => { setConfirming(false); setDeleteError(null); setShowPhoto(false); setCompleteError(null); }, [piece.id]);
+
+  const shown = showPhoto ? piece.imageUrl : piece.completeUrl ?? piece.imageUrl;
+
+  async function complete() {
+    if (!onComplete) return;
+    setCompleting(true);
+    setCompleteError(null);
+    try {
+      await onComplete(piece.id);
+      setShowPhoto(false);
+    } catch {
+      setCompleteError('We could not complete this piece. Please try again.');
+    } finally {
+      setCompleting(false);
+    }
+  }
 
   async function confirmDelete() {
     if (!onDelete) return;
@@ -197,7 +222,7 @@ function ZoomedPiece({ piece, place, total, closeRef, onClose, onStep, onDelete 
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
         </button>
         <div className={r.zoomFigure}>
-          {piece.imageUrl ? <ClothImage src={piece.imageUrl} /> : <span className={r.placeholder} />}
+          {shown ? <ClothImage src={shown} /> : <span className={r.placeholder} />}
           {piece.imageKind === 'concept' ? <Badge variant="concept" className={r.zoomFlag} /> : null}
         </div>
         <button type="button" className={r.arrow} onClick={() => onStep(1)} aria-label="Next piece" disabled={total < 2}>
@@ -218,6 +243,22 @@ function ZoomedPiece({ piece, place, total, closeRef, onClose, onStep, onDelete 
         {piece.imageKind === 'concept' ? (
           <p className={r.meta}>Shown with its AI concept picture, not a photo of the finished piece.</p>
         ) : null}
+        {piece.completeUrl ? (
+          <div className={r.completed}>
+            <p className={r.meta}>{showPhoto ? 'Showing your photo.' : 'Completed by AI from your photo'}</p>
+            <button type="button" className={ui.choice} onClick={() => setShowPhoto((v) => !v)}>
+              {showPhoto ? 'Show completed' : 'Show my photo'}
+            </button>
+          </div>
+        ) : null}
+        {onComplete && completable(piece) ? (
+          <div className={r.actions}>
+            <button type="button" className={ui.choice} onClick={() => void complete()} disabled={completing}>
+              {completing ? 'Completing…' : piece.completeUrl ? 'Redo' : 'Complete this piece'}
+            </button>
+          </div>
+        ) : null}
+        {completeError ? <p className={ui.note} role="alert">{completeError}</p> : null}
         {piece.tags.length ? (
           <ul className={r.tags} aria-label="Tags">
             {piece.tags.map((t) => <li key={t} className={ui.chip}>{humanize(t)}</li>)}

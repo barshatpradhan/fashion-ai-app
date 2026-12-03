@@ -85,3 +85,10 @@ describe('AllowanceBadge', () => {
     expect(screen.getByText('Unlimited')).toBeTruthy();
   });
 });
+
+describe('ClosetRail: completed pieces (owner, 2026-12-03)', () => {
+  it('shows the completed picture when there is one', () => {
+    render(<ClosetRail label="Reworked originals" garments={[g('j', { name: 'Jeans', imageUrl: 'https://p/j.png', completeUrl: 'https://p/j-complete.png' })]} />);
+    expect([...document.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual(['https://p/j-complete.png']);
+  });
+});
